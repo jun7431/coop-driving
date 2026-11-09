@@ -1,0 +1,21 @@
+{
+  "source": "../Physical_AI_Student_Kit/minisim",
+  "sha256": {
+    "config.py": "7478692ce5d372b023a590f5915d5a21acb59ac92f5a2c4763bb361457876905",
+    "env.py": "024c2c57ec7619353d3c67bb0b1dee5952dc730f05c8d8622021b769a64e18f2",
+    "data.py": "f7547ea9d01199f96c9a0ad85891462fcad74ed4bec2d5b7c58eb5dc28bc3a20",
+    "scenario.py": "d7e6e7f1ed1ee40b696ffac5aaf1f1d9907405c9d01846f4d0d5a744d3ac53cd",
+    "geometry.py": "ba8b67cb2f152f3422b3202dd8e3e2d436c2ac02cf5c2aaae458b4c34d7b1ef0",
+    "obs.py": "5e2808caf87e9ba39e4d0ffe150fbff60285113edfd5238105eeebfdc2da5686",
+    "judges.py": "5eadffe639f380f58ab5d01949e57f1f1ed93488c6044d3b3ea7586bdc1f9e22",
+    "synth.py": "e52b11e6c9f835ed816d4296c5cd5d08e6f9caf76ef060d1abf434cfd1bab739",
+    "fonts.py": "4a1f86aef59148c085b175ab935c25a3d86889056789ee82a00ad381f03a0788",
+    "viz.py": "a13bea8a298750b8d3f56711d640f555677065306dd6107d2c1224f4a457aac6",
+    "rollout.py": "0a7bd49e77329dda8c6708cef0b18c9e058797f6c673d420d88abb4581305d5e"
+  },
+  "adapted_files": [
+    "__init__.py",
+    "rollout.py",
+    "viz.py"
+  ]
+}

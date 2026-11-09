@@ -1,0 +1,7 @@
+# Keep LF line endings in the repository and working tree on Windows, WSL and Ubuntu.
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.mp4 binary
+*.pdf binary
+*.npz binary

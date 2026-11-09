@@ -1,0 +1,25 @@
+# Python
+.venv/
+.venv-linux/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Generated data and simulation outputs
+outputs/
+data/
+.mplconfig/
+*.mp4
+*.gif
+*.npz
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

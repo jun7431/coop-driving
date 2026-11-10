@@ -1,21 +1,77 @@
-# v3 초기 장면 데모의 임시 결정
+# 두 차량 시뮬레이션과 추종 데모의 결정 기록
 
-사용자의 최신 요청은 v3의 초기 배치를 반영하고 제어는 초기 속도 유지로 두는 것입니다. 이 단계는 전체 v3 후보 생성·협상·추종 파이프라인을 구현한 것이 아닙니다. 팀 Design Doc은 작성하거나 수정하지 않았습니다.
+범위: 두 차량 모델·config·현재 상태 조회·실행 기록, 고정 참조 추종, 한 번의 후보 선택, 실제 상태 기반 반복 재계획. Design Doc과 def.md는 작성·수정하지 않았습니다.
 
-| 결정 | 위치(파일:줄) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+이전 초기 장면 데모의 V2 등속 로그 재생, 초기 속도에 따른 자동 상한 변경, v3 Kit 점수 기록은 이번 단계에서 교체했습니다. 기존 v3 프롬프트의 고정 3×2·one-shot 협상·특정 추종기는 최신 팀 계획의 확정 사항으로 사용하지 않습니다.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
 |---|---|---|---|
-| 직선 3차로, V1은 2차로 s=0, 사고 차량은 2차로 s=D_acc, V2는 1차로 s=−D_2 | `src/coopmerge/v3_scene.py:build_scene` | team: v3 §1–§3 및 사용자 재확인 | 프롬프트 반영 |
-| v1=30, v2=35, D_acc=300, D_2=100, D_turn=2000 | `src/coopmerge/v3_scene.py:SceneConfig` | team: v3 §2 | 프롬프트 반영 |
-| 가속도·곡률 0으로 초기 속도와 방향 유지 | `src/coopmerge/controller.py:compute_action` | team: 최신 사용자 요청 | 사용자 요청 반영 |
-| W=3.5, L_veh=4.5, dt_sim=0.01 | `src/coopmerge/v3_scene.py:SceneConfig` | AI-provisional: v3의 PROVISIONAL 값 그대로 | 팀 확정 전 |
-| 차량 폭 W_veh=1.8 | `src/coopmerge/v3_scene.py:SceneConfig` | AI-provisional | 팀 확정 전 |
-| T_demo=15초는 이번 등속 데모의 최대 길이. T_plan이나 도착 검사로 해석하지 않음 | `src/coopmerge/v3_scene.py:SceneConfig` | AI-provisional | README 기재 |
-| 초기 장면에는 Kit 운동식과 충돌 판정을 재사용. V2는 등속 로그로 재생하고 실제 협상은 실행하지 않음 | `src/coopmerge/v3_scene.py:build_scene` | AI-provisional | README·metrics 기재 |
-| 런타임 속도 상한은 기존 기본값과 v1·v2의 최댓값. 35m/s를 30m/s로 자르지 않음 | `src/coopmerge/v3_scene.py:build_scene` | AI-provisional | 코드 기재 |
-| 원본과 동일하게 첫 책임 충돌·도로이탈 시 실행 종료 | `src/coopmerge/sim/env.py` | AI-provisional: 원본 동작 유지 | README 기재 |
-| 지도 해상도 0.25m, 종방향 여백 50m, 횡방향 여백 map_margin/10 | `src/coopmerge/v3_scene.py:build_scene` | AI-provisional | 코드 기재 |
-| 기본 CLI는 v3 장면. 원본 데이터는 명시적인 --scenario kit로 선택 | `src/coopmerge/cli.py:main` | AI-provisional: 기존 Kit 장면과 혼동 방지 | README 기재 |
-| 영상은 전체 배치와 V1 주변 [s−35,s+75]m를 함께 표시. 10fps·마지막 프레임 1초 유지 | `src/coopmerge/v3_viz.py:render_scene` | AI-provisional | 코드 기재 |
-| 차량 아이콘은 화면에서 일정한 크기로 표시. 물리적 footprint와 별개 | `src/coopmerge/v3_viz.py:render_scene` | AI-provisional | 그림·README 기재 |
+| 3차로, V1 (0 m, 2차로, 30 m/s), V2 (−100 m, 1차로, 35 m/s), 사고 차량 (300 m, 2차로), 좌회전 2000 m | `src/coopmerge/configs/v3.toml` | team | README |
+| 두 차량에 같은 가속도·곡률 입력 모델, 기본 입력 0, 속도 0 허용 | `v3_env.py:V3Env.step`, `controller.py:compute_actions` | team: 이번 요청 | README |
+| TOML 파일이 기본값의 유일한 원본, 표준 tomllib 사용. 완전한 파일 로드 후 --set 적용, 잘못된 키/타입 거부 | `v3_scene.py:configure` | AI-provisional: 의존성 없는 구현 형식 | README |
+| Python 3.12 실행 환경 유지 | `.python-version` | 기존 프로젝트 설정 | README |
+| s1 절대 위치, s2=s1−D_2, 사고 위치=s1+D_acc, 좌회전=s1+D_turn. D_2는 부호 허용 | `v3_scene.py:SceneConfig` | AI-provisional: 기존 CLI 거리 이름 보존 | README |
+| 차로 번호 1~3, 초기 중심 위치=(2−lane)W. yaw는 rad. 차선변경 점유 집합은 아직 정의하지 않음 | `v3_scene.py:SceneConfig`, `v3_env.py:WorldState` | 기존 좌표 정의 및 AI-provisional 범위 제한 | README |
+| W=3.5, L_veh=4.5, W_veh=1.8은 세 차량 공통. dt_sim=0.01, T_demo=15 | `configs/v3.toml` | AI-provisional: 이전 데모 값 유지 | 팀 확정 전 |
+| 입력 스케일 6 m/s², 0.25 1/m. 두 차량 속도 범위 [0,v_max], 기본 v_max=35. 초기 속도 초과 시 오류 | `configs/v3.toml`, `v3_env.py:V3Env.step` | AI-provisional: 기존 모델, 상한 명시화 | README·팀 확정 전 |
+| V1/V2 행별 정규화 입력을 동시에 적용. --action-v1/v2는 고정 입력 실험용이며 제어기 종류를 정하지 않음 | `cli.py:_simulate_v3` | AI-provisional: 검증용 진입점 | README |
+| 제동 시간과 전체 실행 한도 분리. --action-v1/v2-duration은 t=0부터 해당 입력을 적용할 시간이며 이후 영 입력. 생략 시 기존처럼 끝까지 적용. 시간은 dt_sim의 정수배 | `cli.py:main`, `_simulate_v3` | team: 2초 제동 후 장애물 근처까지 계속 관찰; AI-provisional: CLI와 시간격자 처리 | README |
+| get_state()는 불변 현재 값만 반환. 거리 필터 없음, 센서 오차·통신 모델 없음. 미래 로그는 생성하지 않음 | `v3_env.py:WorldState` | team: 현재 상태 인터페이스; AI-provisional: 완전한 현재 정보 | README |
+| 좌회전 위치를 포함한 유한 직선 지도. 시작 경계=min(초기 차량·사고·좌회전 위치)−map_margin, 끝 경계=max(...)+v_max*T_demo+map_margin | `v3_env.py:V3Env.__init__` | AI-provisional: 정적 지도 크기 | 기록 완료 |
+| raster_res=0.25, map_margin=50, 횡방향 지도 여백 map_margin/10, offroad_tol_px=1 | `configs/v3.toml`, `v3_env.py:_make_road_bank` | AI-provisional: 기존 raster 판정 유지 | 팀 확정 전 |
+| v3는 모든 접촉 쌍과 양쪽 차량 도로이탈을 현재 시각마다 진단. 책임 판정 없음. 기본값은 접촉/도로이탈 시 종료 | `v3_env.py:_diagnostics`, `_is_done` | AI-provisional: 실행 종료 규칙; 안전 제약·fallback 아님 | README·팀 확정 전 |
+| 초기 접촉/도로이탈도 진단. 종료 후 step()은 오류. 종료된 초기 장면은 상태 1개·입력 0개 기록 | `v3_env.py:V3Env`, `v3_rollout.py:run_simulation` | AI-provisional | README |
+| 상태 N+1개, 입력 N개. 요청·클립·물리 단위 명령과 실제 Δv/dt를 구분. 접촉 쌍/도로이탈 차량별 최초 사건 기록 | `v3_rollout.py:run_simulation` | team: 실제 상태·입력 기록; AI-provisional: 출력 스키마 | README |
+| v3 결과는 평가 점수 없음. Kit 명령·원본 코드·출력은 유지 | `cli.py:_simulate_v3`, `_simulate_kit` | team | README |
+| 전체 배치와 V1 주변 뷰, 10fps GIF. 아이콘은 크기·방향을 표현하지 않음 | `v3_viz.py:render_scene` | AI-provisional: 기존 표시 방식 유지 | README |
+| V1은 30 m/s로 2→1차로, V2는 35→20 m/s 감속 후 유지. 기존 모델·판정 그대로 사용 | `tracking.py:TrackingReferences`, `TrackingController` | team: 이번 요청 | README |
+| --demo lane-change/slowdown/combined. 기본 영 입력·수동 입력·Kit 실행 유지. 수동 입력을 같이 주면 수동 입력 우선 | `cli.py:_simulate_v3` | AI-provisional: 실행 인터페이스 | README |
+| 감속 단독 시험은 --set v1=0을 명시해 설정·초기 상태에 기록. 차선변경 단독에서는 V2 초기 35 m/s 유지 | 실행 명령 및 `tracking.py:TrackingReferences` | team: 시험 분리 허용; AI-provisional: 분리 방법 | README·결과 JSON |
+| [tracking]은 기존 TOML에 추가. 이전 파일에 없는 추종 값은 기본 TOML에서 읽고 해석된 전체 값을 저장 | `v3_scene.py:configure_all` | AI-provisional: 이전 config 호환 | README |
+| V1 목표 차로 1, 목표 속도 30, V2 목표 속도 20 | `configs/v3.toml:[tracking]` | team | README |
+| 참조 차선변경 4초 quintic, 양 끝 횡속도·횡가속도 0. 전체 중심 속도를 맞추기 위해 종방향 속도 sqrt(v²−d_dot²)를 적분 | `tracking.py:_vehicle_reference` | AI-provisional: 참조 형상·시간 | README·팀 확정 전 |
+| 참조 가속도 크기 2 m/s², 코사인 램프 1초. 기본 감속 참조 길이 8.5초. 속도 변화가 작으면 램프를 줄임 | `tracking.py:SpeedProfile`, `configs/v3.toml` | AI-provisional | README·팀 확정 전 |
+| Pure pursuit 기준점은 모델의 차량 중심. 곡률은 2*y_local/거리², 축거·rear-axle 변환 없음 | `tracking.py:pure_pursuit_curvature` | team: 모델 기준 일치; AI-provisional: 구현 | README·기하 테스트 |
+| lookahead=clip(4+0.6*v,5,30)m. 종가속도 a_ref+1.5*(v_ref−v). 물리 입력을 기존 스케일로 정규화하고 [-1,1] 제한 | `configs/v3.toml`, `tracking.py:TrackingController` | AI-provisional: 제어 게인·lookahead | README·팀 확정 전 |
+| 경로 오차는 참조 polyline 최소 거리. 최종 속도 오차는 최종 목표 기준, 같은 시각 참조 오차도 별도 기록. reference_complete는 참조 시간 도달 여부 | `tracking.py:TrackingReferences.compare` | AI-provisional: 지표 정의 | README·결과 JSON |
 
-새 패키지는 추가하지 않았고 현재 Python 3.12 실행 환경을 유지합니다. Python 3.14·YAML 설정·전체 v3 파이프라인 구성은 아직 실행하지 않았습니다. v3 §10의 미확인 체크포인트 기대값도 새로 채우지 않았습니다.
+## 후보 파이프라인 추가 결정 (모두 별도 팀 확정 필요)
+
+아래 수치는 요청된 최소 파이프라인을 실행하기 위한 **AI-provisional 데모 값**입니다. 팀의 최종 Design Doc 결정으로 취급하지 않습니다. 이전 표의 '점유 차로 미정' 등은 이번 계획·진단 모듈에 한해 아래 규칙으로 보완했습니다.
+
+| 결정 | 위치 | 근거·구분 |
+|---|---|---|
+| 후보 배열을 공유하고 Cartesian product 평가. 기본 2×2이나 배열 길이 제한 없음 | `configs/v3.toml:[planning]`, `planning.py:CandidateMessage/evaluate_messages` | team: 최소 2×2 및 확장 가능; AI-provisional: 타입·ID·메모리 전달 형식 |
+| 진행 후보는 초기 속도, 양보 후보는 차량별 slow 목표. V1 slow=20 m/s, V2 slow=20 m/s. 후보 감속 2 m/s², 공통 코사인 램프 1 s | `planning_config.py:CandidateSpec`, `configs/v3.toml` | V2 20은 팀 양보 후보안; V1 목표·프로파일은 AI-provisional |
+| V1 진행 변경 시작 0 s, 양보 4 s, 변경 시간 각각 4 s, 선호 차로 양쪽 1. V2는 초기 차로 유지 | `planning.py:generate_candidates` | team: 행동 종류; AI-provisional: 시간·V2 선호 차로 |
+| 지연 후보는 시작 전 별도 직선 경로로 Pure pursuit의 미리 차선변경을 억제. 시작 후 기존 기하 추종 | `tracking.py:TrackingController` | AI-provisional: 참조 시작 시각의 실제 실행 해석 |
+| 초기 yaw=0 참조만 지원. 속도 0 등으로 만들 수 없는 변경, 초기 속도보다 높은 slow 목표는 generation error로 탈락. 숫자 목표는 일반 속도 프로파일. 자동 대체 없음 | `planning.py:generate_candidates` | AI-provisional: 기존 참조 생성기의 지원 범위·감속 후보 의미 명시 |
+| 공통 평가 [0,15] s, 0.01 s 간격, 양 끝 포함. 실행은 평가 구간 안에서만 허용 | `planning.py:evaluation_time/plan_once`, `cli.py` | AI-provisional: horizon·격자. team: 구간 밖 안전을 주장하지 않음 |
+| 회전 차체 SAT 접촉, 세 쌍 모두 검사. SAT 여유 <=0은 접촉. 여유는 분리축 간격이며 실제 최소 유클리드 거리 아님 | `feasibility.py:sat_margin` | AI-provisional: 기존 Kit 접촉 정의와 비교 검증 |
+| 점유 차로는 회전 차체의 횡방향 투영이 닿는 모든 차로. 차로 공유 시 종방향 투영 bumper gap 요구 | `feasibility.py:occupied_lanes/pair_gap` | AI-provisional: 변경 중 복수 차로 점유를 보수적으로 사용 |
+| required gap=5 m+0.8 s×뒤차 속도. 매 샘플 s 순서로 뒤차 갱신, 동위치에는 최대 속도. 사고 차량에도 같은 규칙 | `feasibility.py:pair_gap` | AI-provisional: 안전 간격·추월 중 순서 교환 정의 |
+| 차체 전체 도로 안쪽 여유 0.1 m, abs(a)<=3 m/s² 및 모델 한계, abs(v*yaw_rate)<=3 m/s², 모델 속도·곡률 한계 | `feasibility.py:check_trajectories` | AI-provisional. 도로 경계는 해석 사각형이며 기존 raster 허용치와 구별 |
+| 제약별 최소 여유·단위·첫 위반 시각. 비활성 간격은 null, 단위가 다른 여유를 하나의 raw 최솟값으로 합치지 않음 | `selection.json`, `decision_table.csv` | AI-provisional: 보고 스키마. 샘플 사이·구간 밖·추종 오차 안전 보장 없음 |
+| J_i=−wp·Δs−wv·v(H)+wa·∫a²dt+wl·(d(H)−d_pref)². Feature 단위 m, m/s, m²/s³, m²; 양쪽 가중치 .02,1,.1,2.5. J=J1+λJ2, λ=1 | `planning.py:vehicle_cost`, `[planning]` | team: 요소·부호·결합 형태; AI-provisional: 식 세부·단위별 가중치. 좌회전 거리 가중 변화 없음 |
+| feasible 비용만 비교. 최소값+1e−9 이내는 동점, (V1 ID,V2 ID) 사전순. 목록 순서와 독립 | `planning.py:select_combination` | AI-provisional: 동점 허용치·규칙 |
+| 지연 0의 t=0 함수 인자 메시지로 후보 참조·비용 공유. 단 한 번 선택 후 기존 제어기로 실행 | `planning.py:CandidateMessage`, `cli.py` | team: 이번 구현 범위. 네트워크·협상 반복 없음 |
+| 전부 infeasible이면 INFEASIBLE 반환 및 평가 파일만 저장. step/제어기 실행·fallback 없음 | `cli.py:main` | team: 명시 요청 |
+| 계획 보고와 실제 상태 진단 분리. observer가 초기·매 step·종료 상태에서 접촉/간격을 즉시 검사. 전체 동역학 여유는 종료 후 실제 기록으로 요약. gap 위반은 진단이며 기존 충돌·도로이탈 종료 규칙 유지 | `feasibility.py:RuntimeSafetyMonitor/check_execution`, `metrics.json:metrics.runtime_checks` | team: 실제 진단; AI-provisional: gap 위반 후 즉시 정지는 이번에 추가하지 않음 |
+| --plan은 새/빈 출력 폴더 요구, 수동 입력과 배타적 | `cli.py` | AI-provisional: 이전 영상과 미실행 결과 혼동 방지·선택 참조 그대로 실행 |
+
+팀은 후보 종류·수치, 비용 정규화와 가중치·λ, 간격/점유 정책, 한계·여유, 평가 길이와 검사 해상도, 추종 오차 허용 범위, 실행 중 위반 대응, 검증할 fallback, 협상·재계획을 확정해야 합니다. 현재 구현은 유한 후보를 비교하는 단일 선택 데모이며, 연속 궤적 최적화나 안전 보장을 제공하지 않습니다.
+
+## 반복 재계획 추가 결정 (AI-provisional, 팀 확정 전)
+
+- `--replan`은 기존 `--plan`, `--demo`와 별도 모드이며 모델·비용·제약·정규화 입력 변환을 재사용한다. 범위는 15초 데모이고 2000 m 목표 도달은 검증하지 않았다.
+- `[replanning]`의 period=1 s, horizon=15 s, connection_time=1 s, lane_tolerance=0.05 m, yaw_tolerance=0.01 rad는 임시값이다. 주기·예측 길이는 dt_sim 정수배, horizon>=period로 둔다. t=0~14에서 15회 결정하고 마지막 무입력 상태 t=15에서는 결정하지 않는다.
+- 참조는 실제 s,d,yaw,v 및 직전 실제 가속도·적용 곡률에서 시작한다. 횡속도 v*sin(yaw), 횡가속도 a*sin(yaw)+v²*k*cos(yaw)를 quintic 시작 조건으로 둔다. 전체 중심 속도 보존식을 재사용한다. 역방향을 바라보는 자세는 이 생성기의 지원 범위 밖이다. 연결 불능·물리 제약 위반은 후보 탈락으로 기록한다.
+- `initial` 목표 속도·차로는 에피소드 초기 config 값이다. 현재 상태는 초기값으로 되돌리지 않는다. 같은 속도 목표는 기존 프로파일의 상대 시계를 이어 쓰고 실제 속도·가속도 오차를 1초 quintic 보정으로 연결한다. 다른 목표는 현재 속도에서 새 프로파일을 만든다. 실제 속도가 목표를 조금 밑도는 추종 오차는 보정할 수 있다.
+- 차선변경 목표와 전역 시작·예정 종료 시각, 대기 횡위치를 선택 시 기억한다. 같은 목표는 후보 ID가 바뀌어도 일정을 재시작하지 않는다. 다른 차로 목표는 일정 종료 후 실제 횡오차/yaw가 설정 허용치 이내일 때만 가능하다. 예정 종료 뒤 남은 횡오차는 connection_time으로 복구하며 기존 행동 시작 시각을 바꾸지 않는다.
+- 계획별 원점은 현재 전역 시각이고 후보·검사 시간은 상대 시각이다. 제어기는 전역 시각에서 원점을 빼 속도와 경로를 함께 갱신한다. 판단 시각은 정수 step으로 관리한다. 관찰자는 매 실제 상태를 기록하며 입력은 구간마다 한 번만 적용한다.
+- 새 후보 전부 infeasible이면 이전 선택의 목표·일정·속도 프로파일을 유지해 현재 상태에서 잔여 궤적을 재연결하고 다시 검사한다. 이전 원래 유효 종료 시각까지의 구간만 검사하며 연장하지 않는다. 다음 결정 시점보다 유효 구간이 먼저 끝나면 그 만료 시각에 재평가한다.
+- 유지 검사 통과는 RETAINED, 새 계획·검사한 이전 잔여 계획 모두 없으면 FAILED로 다음 입력 전에 종료한다. 기존 입력을 추가 재생하거나 정지·최대 제동을 임의 생성하지 않는다. 이는 논리적 시뮬레이션 종료이며 안전 정지나 검증된 fallback이 아니다. 최종 fallback·실차 대응은 팀 결정 사항이다.
+- CPU perf_counter로 후보 생성·평가·유지 검사 시간을 재고 저장/렌더링은 제외한다. 동기식이며 계산 동안 시뮬레이션 시간은 정지한다. CPU 계산 시간과 재계획 주기 비교는 실시간 보장이나 통신 지연 모델을 뜻하지 않는다.
+- 비용·ID 동점 규칙을 유지하고 switch penalty, 최소 유지 시간, hysteresis는 도입하지 않았다. 기본 장면에서 V2 진행/양보 재선택이 반복되는 현상을 숨기지 않는다. 입력의 매-step/재계획 경계 변화량은 보고하되 jerk·jump 허용값은 정하지 않았다. 억제 정책과 비용 가중치 재설계는 후속 팀 결정이다.
+- `replanning_history.json/csv`, `plans/NNN/`에 현재 상태·조합표·이유·선택/유지/실패·시각·계산 시간을 기록한다. outgoing 입력에 사용할 활성 참조를 각 상태 인덱스에 기록하고 종료 상태는 마지막 활성 계획을 쓴다. 초기 실패는 상태 1개·입력 0개이며 실패 당시 속도를 보존한다.
+- one-shot 비교에서는 동일한 실제 0~15초 상태·가속도에 기존 비용식을 적용한 진단값을 별도로 계산한다. 미래 구간이 다른 rolling 예측 비용과 직접 비교하지 않는다. 경로 오차는 각 모드 자신의 활성 참조 기준이므로 참조 차이도 고려해야 한다.

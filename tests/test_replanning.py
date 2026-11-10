@@ -3,8 +3,10 @@ from dataclasses import replace
 import json
 
 import numpy as np
+from PIL import Image
 import pytest
 
+from coopmerge.cli import main
 from coopmerge.feasibility import RuntimeSafetyMonitor, check_execution
 from coopmerge.replanning import ReplanningController
 from coopmerge.replanning_reference import ConnectedSpeedProfile, generate_current_candidates
@@ -217,6 +219,51 @@ def test_candidate_list_order_does_not_change_replanning_motion():
     second = run(env, b)
     np.testing.assert_array_equal(first.arrays["vehicles"], second.arrays["vehicles"])
     assert [row["selected"] for row in a.history] == [row["selected"] for row in b.history]
+
+
+def test_cli_replan_records_history_active_paths_and_gif(tmp_path, monkeypatch):
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
+    out = tmp_path/"rolling"
+    main(["simulate", "--replan", "--set", "T_demo=1.1", "--gif", "--out", str(out)])
+    data = json.loads((out/"metrics.json").read_text())
+    history = json.loads((out/"replanning_history.json").read_text())["history"]
+    assert [entry["global_time"] for entry in history] == [0, 1]
+    assert data["metrics"]["replanning"]["status"] == "COMPLETED"
+    with np.load(out/"trajectory.npz") as arrays:
+        assert arrays["active_plan_index"][99] == 0
+        assert arrays["active_plan_index"][100] == 1
+        assert "plan_001_path_V1" in arrays.files
+        assert arrays["inputs"].shape == (110, 2, 2)
+    for file in ("episode.gif", "replanning.png", "inputs.png", "gaps.png", "tracking.png"):
+        with Image.open(out/file) as image:
+            image.verify()
+    assert (out/"plans/001/decision_table.csv").exists()
+    decision = json.loads((out/"plans/001/selection.json").read_text())
+    assert decision["selection_time_s"] == 1
+    assert decision["absolute_prediction_interval_s"] == [1, 16]
+
+
+def test_initial_infeasible_cli_saves_failure_without_applying_any_input(tmp_path, monkeypatch):
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
+    monkeypatch.setattr(V3Env, "step", lambda *args: pytest.fail("must not step an infeasible replan"))
+    out = tmp_path/"failed"
+    main(["simulate", "--replan", "--set", "planning.min_gap=10000", "--gif", "--out", str(out)])
+    data = json.loads((out/"metrics.json").read_text())
+    assert data["planning_status"] == "FAILED" and not data["execution_performed"]
+    assert data["metrics"]["length"] == 0
+    assert data["final_state"]["vehicles"][0]["v"] == 30
+    with np.load(out/"trajectory.npz") as arrays:
+        assert arrays["inputs"].shape == (0, 2, 2)
+        assert arrays["vehicles"].shape == (1, 2, 4)
+
+
+@pytest.mark.parametrize("assignment", ["replanning.period=0", "replanning.horizon=0.5", "replanning.period=0.015",
+                                        "replanning.horizon=15.005", "replanning.connection_time=0"])
+def test_invalid_replanning_config_rejected_before_outputs(tmp_path, assignment):
+    with pytest.raises(SystemExit) as error:
+        main(["simulate", "--replan", "--set", assignment, "--out", str(tmp_path/"run")])
+    assert error.value.code == 2
+    assert not (tmp_path/"run").exists()
 
 
 def test_legacy_config_and_public_configuration_apis_stay_compatible(tmp_path):

@@ -4,9 +4,11 @@ import itertools
 import json
 
 import numpy as np
+from PIL import Image
 import pytest
 import torch
 
+from coopmerge.cli import main
 from coopmerge.feasibility import (RuntimeSafetyMonitor, check_execution, check_trajectories, occupied_lanes,
                                    pair_gap, sat_margin)
 from coopmerge.planning import (SelectedReferences, evaluate_messages, plan_once,
@@ -190,6 +192,40 @@ def test_planned_and_actual_violations_are_kept_separate():
     assert result.metrics["runtime_checks"]["constraints"]["safety_gap:V1:V2"]["first_violation_time"] == 0
 
 
+def test_plan_cli_records_selected_execution_and_images(tmp_path, monkeypatch):
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
+    out = tmp_path/"selected"
+    main(["simulate", "--plan", "--set", "T_demo=0.2", "--set", "planning.horizon=0.2",
+          "--gif", "--out", str(out)])
+    decision = json.loads((out/"selection.json").read_text())
+    metadata = json.loads((out/"metrics.json").read_text())
+    assert decision["status"] == "SELECTED"
+    assert sum(row["selected"] for row in decision["combinations"]) == 1
+    assert metadata["execution_performed"]
+    assert metadata["selected_candidates"] == decision["selected"]
+    assert "runtime_checks" in metadata["metrics"]
+    assert metadata["metrics"]["runtime_checks"]["online_safety_monitor"]["sample_count"] == 21
+    with np.load(out/"trajectory.npz") as arrays:
+        assert arrays["runtime_pair_gap"].shape == (21, 3)
+        assert len(arrays["inputs"]) == 20
+    for name in ("candidate_comparison.png", "tracking.png", "gaps.png", "episode.gif"):
+        with Image.open(out/name) as image:
+            image.verify()
+
+
+def test_all_infeasible_never_steps_or_runs_controller(tmp_path, monkeypatch):
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
+    monkeypatch.setattr(V3Env, "step", lambda *args: pytest.fail("infeasible plan must not execute"))
+    out = tmp_path/"infeasible"
+    main(["simulate", "--plan", "--set", "planning.min_gap=10000", "--gif", "--out", str(out)])
+    decision = json.loads((out/"selection.json").read_text())
+    assert decision["status"] == "INFEASIBLE" and decision["selected"] is None
+    assert not any(row["feasible"] for row in decision["combinations"])
+    for name in ("metrics.json", "trajectory.npz", "episode.gif"):
+        assert not (out/name).exists()
+    assert (out/"candidate_comparison.png").exists()
+
+
 def test_unconstructible_reference_is_rejected_without_substitution():
     scene, tracking, config, _ = setup()
     scene = replace(scene, v1=0)
@@ -227,3 +263,11 @@ def test_config_can_override_candidates_and_legacy_scene_remains_supported(tmp_p
 def test_invalid_planning_configuration_is_rejected(override):
     with pytest.raises(ValueError):
         configure_pipeline([override])
+
+
+@pytest.mark.parametrize("options", [["--action-v1", "0", "0"], ["--set", "T_demo=16"], ["--demo", "combined"]])
+def test_plan_cli_rejects_ambiguous_or_unevaluated_execution(tmp_path, options):
+    with pytest.raises(SystemExit) as error:
+        main(["simulate", "--plan", *options, "--out", str(tmp_path/"run")])
+    assert error.value.code == 2
+    assert not (tmp_path/"run").exists()

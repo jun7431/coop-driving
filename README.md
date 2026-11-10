@@ -27,12 +27,12 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-저장소를 새로 받을 위치에서 다음을 실행합니다. 이 안내는 `sim/v1-baseline` 브랜치를 공유한 뒤 사용하는 절차입니다.
+저장소를 새로 받을 위치에서 다음을 실행합니다. 공유 기준 브랜치는 `main`입니다.
 
 ```bash
 git clone https://github.com/jun7431/coop-driving.git term_project
 cd term_project
-git switch sim/v1-baseline
+git switch main
 uv python install 3.12
 uv sync --locked --extra dev
 uv run --locked coop check

@@ -1,112 +1,189 @@
-"""The v3 initial scene, using the existing Kit simulator for a constant-speed demo.
+"""Configuration and static geometry for the two controlled vehicles.
 
-This module defines the road and actors only. Candidate generation, negotiation
-and tracking are separate future work; no expert controller is used here.
+The packaged TOML file is the single source of defaults. This module creates no
+vehicle logs or trajectories. The optional tracking section configures a demo.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, fields
 import math
+from pathlib import Path
+import tomllib
 
-import numpy as np
 
-from .sim import ActionConfig, SimConfig
-from .sim.data import ScenarioBank
-from .sim.scenario import ROUTE_DS, ScenarioProc
+DEFAULT_CONFIG = Path(__file__).with_name("configs") / "v3.toml"
 
 
 @dataclass(frozen=True)
 class SceneConfig:
-    v1: float = 30.0       # team: v3 section 2
-    D_acc: float = 300.0   # team
-    D_turn: float = 2000.0 # team
-    D_2: float = 100.0     # team
-    v2: float = 35.0       # team
-    W: float = 3.5        # PROVISIONAL: v3 section 2
-    L_veh: float = 4.5    # PROVISIONAL: v3 section 2
-    W_veh: float = 1.8    # PROVISIONAL: drawing and collision footprint
-    dt_sim: float = 0.01  # PROVISIONAL: v3 section 2
-    T_demo: float = 15.0  # PROVISIONAL: display duration, not the planning horizon
-    raster_res: float = 0.25 # PROVISIONAL: original Kit map resolution
-    map_margin: float = 50.0 # PROVISIONAL: map padding around all actors
+    v1: float
+    v2: float
+    s1: float
+    D_2: float
+    lane1: int
+    lane2: int
+    yaw1: float
+    yaw2: float
+    D_acc: float
+    accident_lane: int
+    accident_yaw: float
+    D_turn: float
+    W: float
+    L_veh: float
+    W_veh: float
+    dt_sim: float
+    T_demo: float
+    accel_scale: float
+    curv_scale: float
+    v_max: float
+    raster_res: float
+    map_margin: float
+    offroad_tol_px: int
+    terminate_on_collision: bool
+    terminate_on_offroad: bool
 
     def __post_init__(self):
         for field in fields(self):
             value = getattr(self, field.name)
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{field.name} must be a finite positive number")
+            if field.type == "bool":
+                if type(value) is not bool:
+                    raise ValueError(f"{field.name} must be true or false")
+            elif isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"{field.name} must be a finite number")
+            elif field.type == "int" and int(value) != value:
+                raise ValueError(f"{field.name} must be an integer")
+            elif field.type == "int":
+                object.__setattr__(self, field.name, int(value))
+        for name in ("W", "L_veh", "W_veh", "dt_sim", "T_demo", "accel_scale",
+                     "curv_scale", "v_max", "raster_res", "map_margin"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be positive")
+        for name in ("v1", "v2"):
+            if not 0 <= getattr(self, name) <= self.v_max:
+                raise ValueError(f"{name} must be between 0 and v_max; adjust v_max explicitly if needed")
+        for name in ("lane1", "lane2", "accident_lane"):
+            if getattr(self, name) not in (1, 2, 3):
+                raise ValueError(f"{name} must be 1, 2 or 3")
         if self.W_veh >= self.W:
             raise ValueError("W_veh must be smaller than W")
-        if self.D_acc <= self.L_veh or self.D_2 <= self.L_veh:
-            raise ValueError("D_acc and D_2 must exceed L_veh")
-        if self.D_turn <= self.D_acc:
-            raise ValueError("D_turn must be beyond D_acc")
-        if not math.isclose(round(self.T_demo / self.dt_sim) * self.dt_sim, self.T_demo):
-            raise ValueError("T_demo must be a multiple of dt_sim")
+        if self.offroad_tol_px < 0:
+            raise ValueError("offroad_tol_px must be nonnegative")
+        steps = round(self.T_demo / self.dt_sim)
+        if steps < 1 or not math.isclose(steps * self.dt_sim, self.T_demo, rel_tol=1e-9, abs_tol=1e-12):
+            raise ValueError("T_demo must be a positive integer multiple of dt_sim")
+
+    @property
+    def s2(self):
+        return self.s1 - self.D_2
+
+    @property
+    def accident_s(self):
+        return self.s1 + self.D_acc
+
+    @property
+    def turn_s(self):
+        return self.s1 + self.D_turn
+
+    def lane_d(self, lane):
+        return (2 - lane) * self.W
 
     def to_dict(self):
         return asdict(self)
 
 
-def configure(overrides: list[str]) -> SceneConfig:
-    """Apply named scalar --set overrides; misspelled keys are rejected."""
+@dataclass(frozen=True)
+class TrackingConfig:
+    v1_target_speed: float
+    v2_target_speed: float
+    target_lane: int
+    lane_change_time: float
+    decel: float
+    speed_ramp_time: float
+    pp_base: float
+    pp_time: float
+    pp_min: float
+    pp_max: float
+    speed_kp: float
+
+    def __post_init__(self):
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"tracking.{field.name} must be a finite number")
+            if value < 0:
+                raise ValueError(f"tracking.{field.name} must be nonnegative")
+        if self.target_lane not in (1, 2, 3):
+            raise ValueError("tracking.target_lane must be 1, 2 or 3")
+        for name in ("lane_change_time", "decel", "speed_ramp_time", "pp_min", "pp_max"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"tracking.{name} must be positive")
+        if self.pp_min > self.pp_max:
+            raise ValueError("tracking.pp_min must not exceed tracking.pp_max")
+
+    def to_dict(self):
+        return asdict(self)
+
+
+def configure_all(overrides=(), config_path: Path | str | None = None) -> tuple[SceneConfig, TrackingConfig]:
+    """Compatibility API: keep returning scene and tracking settings."""
+    scene, tracking, _ = configure_pipeline(overrides, config_path)
+    return scene, tracking
+
+
+def configure_pipeline(overrides=(), config_path: Path | str | None = None):
+    return configure_replanning(overrides, config_path)[:3]
+
+
+def configure_replanning(overrides=(), config_path: Path | str | None = None):
+    """Load optional tracking/planning tables from the single default TOML.
+
+    Overrides may index a candidate list, e.g. planning.v1_candidates.1.decel=1.
+    Older complete scene files can omit both optional tables.
+    """
+    from .planning_config import PlanningConfig, ReplanningConfig
+
+    path = Path(config_path) if config_path is not None else DEFAULT_CONFIG
+    with path.open("rb") as stream:
+        values = tomllib.load(stream)
+    with DEFAULT_CONFIG.open("rb") as stream:
+        defaults = tomllib.load(stream)
+    sections = {}
+    for name in ("tracking", "planning", "replanning"):
+        provided = values.pop(name, {})
+        if not isinstance(provided, dict):
+            raise ValueError(f"{name} must be a TOML table")
+        sections[name] = defaults[name] | provided
     known = {field.name for field in fields(SceneConfig)}
-    values = {}
+    unknown, missing = values.keys() - known, known - values.keys()
+    if unknown or missing:
+        raise ValueError(f"Invalid config {path}: unknown keys={sorted(unknown)}, missing keys={sorted(missing)}")
+    for name, cls in (("tracking", TrackingConfig), ("planning", PlanningConfig), ("replanning", ReplanningConfig)):
+        unknown = sections[name].keys() - {field.name for field in fields(cls)}
+        if unknown:
+            raise ValueError(f"Unknown {name} keys: {sorted(unknown)}")
     for assignment in overrides:
         name, separator, raw = assignment.partition("=")
-        if not separator or name not in known:
-            raise ValueError(f"Unknown or invalid parameter: {assignment!r}. Known: {', '.join(sorted(known))}")
-        values[name] = float(raw)
-    return replace(SceneConfig(), **values)
+        parts = name.split(".")
+        target = sections if parts[0] in sections else values
+        try:
+            for part in parts[:-1]:
+                if isinstance(target, list) and int(part) < 0:
+                    raise ValueError("negative candidate index")
+                target = target[int(part)] if isinstance(target, list) else target[part]
+            key = int(parts[-1]) if isinstance(target, list) else parts[-1]
+            target[key]  # require an existing key/index; typos cannot add settings
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise ValueError(f"Unknown or invalid parameter: {assignment!r}")
+        if not separator or (isinstance(key, int) and key < 0):
+            raise ValueError(f"Unknown or invalid parameter: {assignment!r}")
+        try:
+            target[key] = tomllib.loads(f"value = {raw}")["value"]
+        except (tomllib.TOMLDecodeError, KeyError) as error:
+            raise ValueError(f"Invalid TOML value for {name}: {raw!r}") from error
+    return (SceneConfig(**values), TrackingConfig(**sections["tracking"]),
+            PlanningConfig(**sections["planning"]), ReplanningConfig(**sections["replanning"]))
 
 
-def build_scene(scene: SceneConfig):
-    """Build exactly three lanes, V1, V2 and one stationary accident vehicle.
-
-    Lane k has d=(2-k)*W. V1 is controlled by compute_action; V2's current
-    demonstration motion is constant-velocity replay at v2, without clipping
-    to the original Kit's default 30 m/s. The episode ends at first failure.
-    """
-    cfg = SimConfig(dt=scene.dt_sim)
-    cfg.action = ActionConfig(v_max=max(cfg.action.v_max, scene.v1, scene.v2))
-    time = np.arange(round(scene.T_demo / scene.dt_sim) + 1, dtype=np.float64) * scene.dt_sim
-    count = len(time)
-    ego = np.zeros((count, 4), np.float32)
-    ego[:, 0] = scene.v1 * time
-    ego[:, 3] = scene.v1
-    agents = np.zeros((2, count, 5), np.float32)
-    agents[0, :, 0] = -scene.D_2 + scene.v2 * time
-    agents[0, :, 1] = scene.W
-    agents[0, :, 3] = scene.v2
-    agents[1, :, 0] = scene.D_acc
-
-    left = -scene.D_2 - scene.map_margin
-    right = max(scene.D_acc, scene.v1 * scene.T_demo,
-                -scene.D_2 + scene.v2 * scene.T_demo) + scene.map_margin
-    bottom = -1.5 * scene.W - scene.map_margin / 10
-    top = -bottom
-    height = math.ceil((top - bottom) / scene.raster_res) + 1
-    width = math.ceil((right - left) / scene.raster_res) + 1
-    y = bottom + np.arange(height) * scene.raster_res
-    raster = np.zeros((height, width), np.uint8)
-    raster[np.abs(y) <= 1.5 * scene.W] = 2
-    longitudinal = np.arange(0, right + ROUTE_DS, ROUTE_DS)
-    route = np.column_stack((longitudinal, np.zeros_like(longitudinal)))
-    lane_s = np.array([left, right])
-    lanes = np.array([np.column_stack((lane_s, np.full(2, (2 - lane) * scene.W)))
-                      for lane in (1, 2, 3)], np.float32)
-    data = {
-        "meta": {"token": "v3_initial_velocity", "scenario_type": "v3_two_vehicle_initial",
-                 "dt": scene.dt_sim, "parameters": scene.to_dict(),
-                 "lane_count": 3, "actor_order": ["V2", "accident"],
-                 "controller": "constant initial velocity", "negotiation": "not implemented"},
-        "ego": ego, "ego_size": np.array([scene.L_veh, scene.W_veh], np.float32),
-        "route": route, "agents": agents,
-        "agents_valid": np.ones((2, count), bool),
-        "agents_size": np.array([[scene.L_veh, scene.W_veh]] * 2, np.float32),
-        "agents_type": np.array([0, 3], np.int64),
-        "lanes": lanes, "lanes_len": np.array([2, 2, 2]),
-        "drivable": raster, "raster_origin": np.array([left, bottom]),
-        "raster_res": np.array(scene.raster_res),
-    }
-    return ScenarioBank([ScenarioProc(data, cfg)], cfg), cfg
+def configure(overrides=(), config_path: Path | str | None = None) -> SceneConfig:
+    """Compatibility entry point returning only the scene configuration."""
+    return configure_all(overrides, config_path)[0]

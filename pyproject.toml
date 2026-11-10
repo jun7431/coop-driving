@@ -36,7 +36,7 @@ where = ["src"]
 include = ["coopmerge*"]
 
 [tool.setuptools.package-data]
-coopmerge = ["assets/fonts/*"]
+coopmerge = ["assets/fonts/*", "configs/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

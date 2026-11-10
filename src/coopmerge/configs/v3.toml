@@ -1,0 +1,94 @@
+# All v3 scene defaults live here. Positions are vehicle-center coordinates [m].
+# team: initial arrangement; changing these values does not select a planner.
+v1 = 30.0
+v2 = 35.0
+s1 = 0.0
+D_2 = 100.0             # V2 s = s1 - D_2; negative values place V2 ahead
+lane1 = 2
+lane2 = 1
+yaw1 = 0.0             # rad; straight along increasing s
+yaw2 = 0.0
+D_acc = 300.0          # stationary accident s = s1 + D_acc
+accident_lane = 2
+accident_yaw = 0.0
+D_turn = 2000.0        # left-turn landmark s = s1 + D_turn; no turn maneuver yet
+
+# PROVISIONAL: inherited demo geometry, shared by all three vehicles.
+W = 3.5
+L_veh = 4.5
+W_veh = 1.8
+dt_sim = 0.01
+T_demo = 15.0          # execution duration, not a planning horizon
+
+# PROVISIONAL: existing Kit acceleration/curvature model, for BOTH vehicles.
+accel_scale = 6.0      # normalized input in [-1, 1] -> m/s^2
+curv_scale = 0.25      # normalized input in [-1, 1] -> 1/m
+v_max = 35.0           # explicit cap; initial speeds must not exceed it
+raster_res = 0.25
+map_margin = 50.0
+offroad_tol_px = 1
+
+# PROVISIONAL: stop the v3 demo on any contact or either vehicle leaving the road.
+# These are runtime diagnostics, not planning constraints or a fallback policy.
+terminate_on_collision = true
+terminate_on_offroad = true
+
+# Automatic tracking demo. Target speeds/lane follow the latest team request.
+[tracking]
+v1_target_speed = 30.0
+v2_target_speed = 20.0
+target_lane = 1
+# PROVISIONAL: smooth reference and feedback parameters, not planning constraints.
+lane_change_time = 4.0
+decel = 2.0               # peak speed-profile acceleration magnitude [m/s^2]
+speed_ramp_time = 1.0     # cosine acceleration ramps at both ends [s]
+pp_base = 4.0             # lookahead = clip(base + time * current speed, min, max)
+pp_time = 0.6
+pp_min = 5.0
+pp_max = 30.0
+speed_kp = 1.5            # acceleration = reference acceleration + kp*(v_ref-v)
+
+# PROVISIONAL DEMO SETTINGS, pending team agreement. One selection at t=0 only.
+# These checks are sampled over [0,horizon], not a continuous-time/beyond-horizon guarantee.
+[planning]
+horizon = 15.0           # s; must cover T_demo when --plan is used
+eval_dt = 0.01           # s; common evaluation grid, endpoints included
+min_gap = 5.0            # m; projected bumper gap when sharing any occupied lane
+time_headway = 0.8       # s; required gap = min_gap + time_headway * follower speed
+max_accel = 3.0          # m/s^2, magnitude
+max_lateral_accel = 3.0  # m/s^2, magnitude of v * yaw_rate
+road_margin = 0.1       # m inside the analytic road rectangle (all body corners)
+v1_slow = 20.0          # m/s; provisional V1 yield target
+v2_slow = 20.0          # m/s; team's proposed V2 yield target, not a final decision
+preferred_lane_v1 = 1
+preferred_lane_v2 = 1
+lambda_v2 = 1.0
+tie_tolerance = 1e-9    # absolute cost tolerance; lexicographic (V1 ID,V2 ID) tie break
+# J_i = -wp*progress -wv*final_speed +wa*integral(a^2 dt) +wl*terminal_lateral_error^2
+# Feature units: m, m/s, m^2/s^3, m^2. Weight units: cost/m, cost*s/m,
+# cost*s^3/m^2, cost/m^2 respectively. Lambda dimensionless.
+w_progress_v1 = 0.02
+w_speed_v1 = 1.0
+w_accel_v1 = 0.1
+w_lane_v1 = 2.5
+w_progress_v2 = 0.02
+w_speed_v2 = 1.0
+w_accel_v2 = 0.1
+w_lane_v2 = 2.5
+# Lists are extensible; IDs, not list order, identify candidates. No fixed 2x2 loop.
+v1_candidates = [
+  {id="progress", target_speed="initial", target_lane="preferred", decel=2.0, lane_change_start=0.0, lane_change_time=4.0},
+  {id="yield", target_speed="slow", target_lane="preferred", decel=2.0, lane_change_start=4.0, lane_change_time=4.0},
+]
+v2_candidates = [
+  {id="progress", target_speed="initial", target_lane="initial", decel=2.0, lane_change_start=0.0, lane_change_time=4.0},
+  {id="yield", target_speed="slow", target_lane="initial", decel=2.0, lane_change_start=0.0, lane_change_time=4.0},
+]
+
+# PROVISIONAL: rolling prediction, state/acceleration connections; CPU wall time logged.
+[replanning]
+period = 1.0             # global simulation seconds between decisions
+horizon = 15.0           # relative prediction seconds from each current state
+connection_time = 1.0    # speed error/acceleration splice; lateral recovery after scheduled end
+lane_tolerance = 0.05    # m; lane commitment can change only after settling
+yaw_tolerance = 0.01     # rad; alongside lane_tolerance

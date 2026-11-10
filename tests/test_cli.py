@@ -10,6 +10,7 @@ from coopmerge.sim.scenario import save_scenario
 from coopmerge.v3_scene import DEFAULT_CONFIG
 
 
+@pytest.mark.ai_expected
 def test_v3_cli_records_both_vehicles_inputs_and_renders(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "mpl"))
     config = tmp_path / "scene.toml"
@@ -35,6 +36,7 @@ def test_v3_cli_records_both_vehicles_inputs_and_renders(tmp_path, monkeypatch, 
             image.verify()
 
 
+@pytest.mark.ai_expected
 def test_kit_check_and_simulate_remain_compatible(tmp_path, make_env, capsys):
     proc = make_env(steps=5).bank.procs[0]
     data = tmp_path / "data"
@@ -64,6 +66,7 @@ def test_cli_rejects_unknown_config_without_outputs(tmp_path):
     assert not out.exists()
 
 
+@pytest.mark.ai_expected
 def test_two_second_v2_braking_releases_input_and_continues_to_obstacle(tmp_path, monkeypatch):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "mpl"))
     out = tmp_path / "run"
@@ -84,6 +87,7 @@ def test_two_second_v2_braking_releases_input_and_continues_to_obstacle(tmp_path
         assert z["vehicles"][-1, 0, 0] >= metadata["initial_state"]["accident"]["s"] - 4.5
 
 
+@pytest.mark.ai_expected
 @pytest.mark.parametrize("vehicle", ["v1", "v2"])
 def test_zero_duration_uses_zero_input_immediately(tmp_path, monkeypatch, vehicle):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "mpl"))
@@ -108,6 +112,7 @@ def test_invalid_duration_is_rejected_before_output(tmp_path, options):
     assert not out.exists()
 
 
+@pytest.mark.ai_expected
 def test_tracking_cli_saves_references_metrics_and_comparison_plots(tmp_path, monkeypatch):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "mpl"))
     out = tmp_path / "tracking"

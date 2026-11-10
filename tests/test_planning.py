@@ -33,6 +33,7 @@ def test_numpy_sat_matches_existing_kit_for_rotated_bodies():
     np.testing.assert_array_equal(sat_margin(a, b, (4.5, 1.8), (4.5, 1.8)) <= 0, expected)
 
 
+@pytest.mark.ai_expected
 @pytest.mark.parametrize("violation", ["collision:V1:V2", "collision:V1:accident", "road:V1",
                                        "safety_gap:V1:V2", "acceleration:V1", "lateral_acceleration:V1",
                                        "speed:V1", "curvature:V1"])
@@ -65,6 +66,7 @@ def test_constraints_reject_simple_counterexamples(violation):
     assert checked.report["constraints"][violation]["minimum_margin"] < 0
 
 
+@pytest.mark.ai_expected
 def test_first_violation_and_minimum_margin_have_physical_units():
     scene, _, config, world = setup()
     time = np.array([0., 1., 2.])
@@ -78,6 +80,7 @@ def test_first_violation_and_minimum_margin_have_physical_units():
     assert result.report["first_violation_time"] == 1
 
 
+@pytest.mark.ai_expected
 def test_occupied_lanes_include_body_crossing_and_gap_recomputes_follower():
     _, _, config, world = setup()
     a = np.array([[0, d, 0, 10] for d in (0, .85, 1, 2, 3.5)])
@@ -93,6 +96,7 @@ def test_occupied_lanes_include_body_crossing_and_gap_recomputes_follower():
     assert shared.all()
 
 
+@pytest.mark.ai_expected
 def test_cost_formula_rewards_progress_speed_and_penalizes_comfort_lane_error():
     time = np.array([0., 1., 2.])
     states = np.array([[0, 0, 0, 10], [10, 0, 0, 10], [20, 2, 0, 10]])
@@ -120,6 +124,7 @@ def test_minimum_feasible_cost_lexicographic_ties_and_all_infeasible():
     assert select_combination([dict(row, feasible=False) for row in rows], 1e-9) is None
 
 
+@pytest.mark.ai_expected
 def test_candidate_count_is_extensible_and_message_order_independent():
     scene, tracking, config, world = setup()
     extra = replace(config.v1_candidates[0], id="third", lane_change_start=1)
@@ -135,6 +140,7 @@ def test_candidate_count_is_extensible_and_message_order_independent():
     assert refs.vehicles[1].states[0, 0] == world.vehicles[1].s
 
 
+@pytest.mark.ai_expected
 def test_delayed_candidate_uses_straight_lane_before_start_and_feedback_after():
     scene, tracking, config, world = setup()
     plan = plan_once(scene, tracking, config, world)
@@ -155,6 +161,7 @@ def test_delayed_candidate_uses_straight_lane_before_start_and_feedback_after():
     assert not result.metrics["collision"] and not result.metrics["offroad"]
 
 
+@pytest.mark.ai_expected
 def test_runtime_safety_monitor_observes_during_run_and_includes_terminal_state():
     scene, _, config, _ = setup()
     scene = replace(scene, T_demo=.02, lane2=2)
@@ -178,6 +185,7 @@ def test_nonfinite_acceleration_is_rejected_instead_of_hidden_as_inactive():
         check_trajectories([0], states, world, scene, config, acceleration=np.array([[np.nan, 0]]))
 
 
+@pytest.mark.ai_expected
 def test_planned_and_actual_violations_are_kept_separate():
     scene, tracking, config, _ = setup()
     scene = replace(scene, T_demo=.1)
@@ -192,6 +200,7 @@ def test_planned_and_actual_violations_are_kept_separate():
     assert result.metrics["runtime_checks"]["constraints"]["safety_gap:V1:V2"]["first_violation_time"] == 0
 
 
+@pytest.mark.ai_expected
 def test_plan_cli_records_selected_execution_and_images(tmp_path, monkeypatch):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
     out = tmp_path/"selected"
@@ -236,6 +245,7 @@ def test_unconstructible_reference_is_rejected_without_substitution():
     assert all(row["violations"][0]["constraint"] == "reference_generation" for row in result.rows)
 
 
+@pytest.mark.ai_expected
 def test_slow_candidate_never_silently_accelerates_from_below_slow_speed():
     scene, tracking, config, _ = setup()
     scene = replace(scene, v2=0)
@@ -247,6 +257,7 @@ def test_slow_candidate_never_silently_accelerates_from_below_slow_speed():
     assert all(not row["feasible"] for row in result.rows if row["v2_id"] == "yield")
 
 
+@pytest.mark.ai_expected
 def test_config_can_override_candidates_and_legacy_scene_remains_supported(tmp_path):
     scene, tracking, config = configure_pipeline(["planning.v1_candidates.1.lane_change_start=6", "planning.v2_slow=0"])
     assert config.v1_candidates[1].lane_change_start == 6

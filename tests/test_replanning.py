@@ -41,6 +41,7 @@ def force_infeasible(plan):
     return plan
 
 
+@pytest.mark.ai_expected
 def test_reference_starts_at_actual_off_center_pose_yaw_speed_and_acceleration():
     env, controller = make_controller()
     initial = env.get_state()
@@ -62,6 +63,7 @@ def test_reference_starts_at_actual_off_center_pose_yaw_speed_and_acceleration()
             assert c.reference.time[0] == 0
 
 
+@pytest.mark.ai_expected
 def test_speed_connection_continues_profile_clock_instead_of_restarting_ramp():
     profile = SpeedProfile(35, 20, 2, 1)
     v, a = profile.sample(3.)
@@ -73,6 +75,7 @@ def test_speed_connection_continues_profile_clock_instead_of_restarting_ramp():
     assert connected.duration == pytest.approx(profile.duration-3)
 
 
+@pytest.mark.ai_expected
 def test_replan_mid_lane_change_and_braking_has_no_state_or_clock_reset():
     env, controller = make_controller(duration=4.1)
     result = run(env, controller)
@@ -95,6 +98,7 @@ def test_replan_mid_lane_change_and_braking_has_no_state_or_clock_reset():
     assert result.metrics["tracking"]["V2"]["max_speed_tracking_error_mps"] < .1
 
 
+@pytest.mark.ai_expected
 def test_nonzero_initial_yaw_executes_without_projection_to_lane_or_zero_yaw():
     env, controller = make_controller(duration=.2, overrides=["yaw1=0.02", "yaw2=-0.005"])
     initial = env.get_state()
@@ -105,6 +109,7 @@ def test_nonzero_initial_yaw_executes_without_projection_to_lane_or_zero_yaw():
     assert result.metrics["runtime_checks"]["feasible"]
 
 
+@pytest.mark.ai_expected
 def test_waiting_lane_change_schedule_is_not_restarted_each_second():
     env, controller = make_controller(duration=6)
     config = controller.planning_config
@@ -120,6 +125,7 @@ def test_waiting_lane_change_schedule_is_not_restarted_each_second():
     assert result.final_state.vehicles[0].d > 1
 
 
+@pytest.mark.ai_expected
 def test_full_15_second_run_steps_once_per_interval_and_refreshes_both_references():
     env, controller = make_controller(duration=15)
     result = run(env, controller)
@@ -147,6 +153,7 @@ def test_full_15_second_run_steps_once_per_interval_and_refreshes_both_reference
     np.testing.assert_allclose(result.arrays["vehicles"][1:], expected, atol=5e-5)
 
 
+@pytest.mark.ai_expected
 def test_previous_remaining_is_rechecked_and_original_expiry_never_extended(monkeypatch):
     env, controller = make_controller(duration=3.1)
     real = controller._evaluate
@@ -165,6 +172,7 @@ def test_previous_remaining_is_rechecked_and_original_expiry_never_extended(monk
     assert result.metrics["duration"] == 3.1
 
 
+@pytest.mark.ai_expected
 def test_no_feasible_continuation_stops_before_next_input_without_braking(monkeypatch):
     env, controller = make_controller(duration=3)
     real = controller._evaluate
@@ -221,6 +229,7 @@ def test_candidate_list_order_does_not_change_replanning_motion():
     assert [row["selected"] for row in a.history] == [row["selected"] for row in b.history]
 
 
+@pytest.mark.ai_expected
 def test_cli_replan_records_history_active_paths_and_gif(tmp_path, monkeypatch):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
     out = tmp_path/"rolling"
@@ -243,6 +252,7 @@ def test_cli_replan_records_history_active_paths_and_gif(tmp_path, monkeypatch):
     assert decision["absolute_prediction_interval_s"] == [1, 16]
 
 
+@pytest.mark.ai_expected
 def test_initial_infeasible_cli_saves_failure_without_applying_any_input(tmp_path, monkeypatch):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
     monkeypatch.setattr(V3Env, "step", lambda *args: pytest.fail("must not step an infeasible replan"))

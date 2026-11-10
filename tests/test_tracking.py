@@ -12,6 +12,7 @@ from coopmerge.v3_rollout import run_simulation
 from coopmerge.v3_scene import DEFAULT_CONFIG, configure_all
 
 
+@pytest.mark.ai_expected
 @pytest.mark.parametrize("initial,target", [(35, 20), (20, 35), (20, 20), (20, 19.5)])
 def test_speed_profile_is_smooth_bounded_and_reaches_target(initial, target):
     profile = SpeedProfile(initial, target, limit=2, ramp_time=1)
@@ -31,6 +32,7 @@ def test_speed_profile_is_smooth_bounded_and_reaches_target(initial, target):
             assert abs(left - right) < 1e-5
 
 
+@pytest.mark.ai_expected
 @pytest.mark.parametrize("heading", [0, math.pi / 2])
 def test_pure_pursuit_circle_uses_model_center_without_axle_offset(heading):
     _, config = configure_all()
@@ -45,6 +47,7 @@ def test_pure_pursuit_circle_uses_model_center_without_axle_offset(heading):
     assert pure_pursuit_curvature(car, ReferencePath(points), config) == pytest.approx(0.1)
 
 
+@pytest.mark.ai_expected
 def test_physical_inputs_are_scaled_clipped_and_applied_by_existing_model():
     scene, _ = configure_all()
     normalized = normalize_inputs([[3, 0.125], [-12, -1]], scene)
@@ -53,6 +56,7 @@ def test_physical_inputs_are_scaled_clipped_and_applied_by_existing_model():
     np.testing.assert_allclose(result.inputs, [[3, 0.125], [-6, -0.25]])
 
 
+@pytest.mark.ai_expected
 def test_lane_change_reference_uses_total_center_speed_and_smooth_endpoints():
     scene, config = configure_all()
     ref = TrackingReferences(scene, config, "lane-change").vehicles[0]
@@ -79,6 +83,7 @@ def test_controller_reacts_to_current_speed_and_lateral_state():
     np.testing.assert_array_equal(perturbed[1], nominal[1])
 
 
+@pytest.mark.ai_expected
 @pytest.mark.parametrize("mode", ["lane-change", "slowdown", "combined"])
 def test_closed_loop_behaviors_and_runtime_judges(mode):
     scene, config = configure_all()
@@ -106,6 +111,7 @@ def test_closed_loop_behaviors_and_runtime_judges(mode):
     assert {"score", "return"}.isdisjoint(result.metrics)
 
 
+@pytest.mark.ai_expected
 def test_legacy_scene_file_and_tracking_overrides_remain_supported(tmp_path):
     path = tmp_path / "old_scene.toml"
     path.write_text(DEFAULT_CONFIG.read_text().split("[tracking]")[0])

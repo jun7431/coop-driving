@@ -11,6 +11,7 @@ from coopmerge.v3_rollout import run_simulation
 from coopmerge.v3_scene import DEFAULT_CONFIG, configure
 
 
+@pytest.mark.ai_expected
 def test_default_initial_arrangement_and_zero_input():
     scene = replace(configure(), T_demo=1.0)
     env = V3Env(scene)
@@ -30,6 +31,7 @@ def test_default_initial_arrangement_and_zero_input():
     assert {"score", "return", "progress_ratio"}.isdisjoint(result.metrics)
 
 
+@pytest.mark.ai_expected
 @pytest.mark.parametrize("vehicle", [0, 1], ids=["V1", "V2"])
 @pytest.mark.parametrize("channel", [0, 1], ids=["braking", "curvature"])
 def test_each_input_changes_only_its_vehicle(vehicle, channel):
@@ -69,6 +71,7 @@ def test_both_vehicle_equations_match_original_kit(make_env, sim_cfg):
             np.testing.assert_allclose(actual, expected, atol=2e-5, rtol=1e-5)
 
 
+@pytest.mark.ai_expected
 def test_stopped_vehicles_remain_stopped_then_can_accelerate():
     scene = configure(["v1=0", "v2=0", "T_demo=0.1"])
     env = V3Env(scene)
@@ -83,6 +86,7 @@ def test_stopped_vehicles_remain_stopped_then_can_accelerate():
     assert moving.state.vehicles[1].s > initial[1].s
 
 
+@pytest.mark.ai_expected
 def test_config_file_overrides_positions_lanes_and_zero_speed(tmp_path):
     config = tmp_path / "scene.toml"
     config.write_text(DEFAULT_CONFIG.read_text().replace("v1 = 30.0", "v1 = 0.0")
@@ -110,6 +114,7 @@ def test_explicit_config_cannot_silently_drop_settings(tmp_path):
         configure(config_path=path)
 
 
+@pytest.mark.ai_expected
 def test_current_snapshot_is_immutable_and_has_no_future_log():
     env = V3Env(configure())
     before = env.get_state()
@@ -135,6 +140,7 @@ def test_invalid_actions_do_not_change_state(actions):
     assert env.get_state() == before
 
 
+@pytest.mark.ai_expected
 def test_recorded_inputs_align_with_actual_state_changes_and_speed_clipping():
     scene = replace(configure(), v1=0.0, v2=0.1, T_demo=0.1)
     result = run_simulation(V3Env(scene), lambda state: [[0, 0], [-2, 0]])
@@ -168,6 +174,7 @@ def test_v2_offroad_is_detected():
     assert result.metrics["termination_reasons"] == ["offroad"]
 
 
+@pytest.mark.ai_expected
 def test_initial_contact_produces_one_state_and_no_fabricated_input():
     env = V3Env(configure(["D_2=0", "lane2=2", "v1=0", "v2=0"]))
     result = run_simulation(env, lambda state: pytest.fail("controller must not run after initial termination"))

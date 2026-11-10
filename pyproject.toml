@@ -40,6 +40,9 @@ coopmerge = ["assets/fonts/*", "configs/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "ai_expected: numeric expected value written by AI, not yet confirmed by the team",
+]
 # Allows testing the local source without installing the package.
 pythonpath = ["src"]
 addopts = "-ra"

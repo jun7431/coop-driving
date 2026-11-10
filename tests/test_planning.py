@@ -217,7 +217,7 @@ def test_plan_cli_records_selected_execution_and_images(tmp_path, monkeypatch):
     with np.load(out/"trajectory.npz") as arrays:
         assert arrays["runtime_pair_gap"].shape == (21, 3)
         assert len(arrays["inputs"]) == 20
-    for name in ("candidate_comparison.png", "tracking.png", "gaps.png", "episode.gif"):
+    for name in ("candidate_comparison.png", "tracking.png", "gaps.png", "fig_st.png", "episode.gif"):
         with Image.open(out/name) as image:
             image.verify()
 

@@ -244,7 +244,7 @@ def test_cli_replan_records_history_active_paths_and_gif(tmp_path, monkeypatch):
         assert arrays["active_plan_index"][100] == 1
         assert "plan_001_path_V1" in arrays.files
         assert arrays["inputs"].shape == (110, 2, 2)
-    for file in ("episode.gif", "replanning.png", "inputs.png", "gaps.png", "tracking.png"):
+    for file in ("episode.gif", "replanning.png", "inputs.png", "gaps.png", "tracking.png", "fig_st.png"):
         with Image.open(out/file) as image:
             image.verify()
     assert (out/"plans/001/decision_table.csv").exists()
@@ -266,6 +266,8 @@ def test_initial_infeasible_cli_saves_failure_without_applying_any_input(tmp_pat
     with np.load(out/"trajectory.npz") as arrays:
         assert arrays["inputs"].shape == (0, 2, 2)
         assert arrays["vehicles"].shape == (1, 2, 4)
+    with Image.open(out/"fig_st.png") as image:  # single recorded state still renders
+        image.verify()
 
 
 @pytest.mark.parametrize("assignment", ["replanning.period=0", "replanning.horizon=0.5", "replanning.period=0.015",

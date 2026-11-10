@@ -35,6 +35,8 @@
 | lookahead=clip(4+0.6*v,5,30)m. 종가속도 a_ref+1.5*(v_ref−v)+k_s*(s_ref−s). 물리 입력을 기존 스케일로 정규화하고 [-1,1] 제한 | `configs/v3.toml`, `tracking.py:TrackingController` | AI-provisional: 제어 게인·lookahead | README·팀 확정 전 |
 | 종방향 위치 항 k_s=`tracking.position_kp`=0.5 /s². speed_kp=1.5와 함께 오차식 ë+1.5ė+0.5e=0이 약간 과감쇠(ζ≈1.06, 극 −0.5·−1)가 되도록 고름. s_ref는 참조 states의 s를 시간 보간 | `configs/v3.toml:[tracking]`, `tracking.py:TrackingController` | team: 위치 항 추가(2026-11-10); AI-provisional: 게인 값 | README·팀 확정 전 |
 | k_s 도입으로 '속도를 정확히 유지'하던 기존 테스트 3개는 position_kp=0으로 실행해 원래 기대값을 유지. k_s 효과는 같은 장면 max abs(s_ref−s) 상대 비교로만 검증 | `tests/test_tracking.py`, `tests/test_replanning.py` | team (2026-11-10) | 해당 없음 |
+| fig_st.png: 차로별 패널(1차로 위), 실제 차체 s 구간·활성 참조 중심·요구 간격 띠·띠 진입 표시, 재계획은 결정 시각·선택 변경 표시. 띠·점유는 feasibility의 pair_gap/occupied_lanes와 같은 정의. 계획 궤적 전체(예측 구간)는 그리지 않음 | `st_viz.py:render_st/lane_st_bands`, `cli.py:_simulate_v3` | team: 그림 요청(2026-11-10); AI-provisional: 표현 방식 | README |
+| 애니메이션은 기존 `--gif`(episode.gif, 10 fps)를 --plan/--replan에서 그대로 사용. 기본 생성으로 바꾸지 않음(실행당 약 11초·10 MB 추가). ffmpeg 없음 → mp4 경로 미구현 | `cli.py`, `v3_viz.py:render_scene` | AI-provisional: 범위 해석 | README |
 | 경로 오차는 참조 polyline 최소 거리. 최종 속도 오차는 최종 목표 기준, 같은 시각 참조 오차도 별도 기록. reference_complete는 참조 시간 도달 여부 | `tracking.py:TrackingReferences.compare` | AI-provisional: 지표 정의 | README·결과 JSON |
 
 ## 후보 파이프라인 추가 결정 (모두 별도 팀 확정 필요)

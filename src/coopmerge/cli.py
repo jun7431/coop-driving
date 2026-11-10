@@ -251,6 +251,9 @@ def _simulate_v3(args, env, references, plan=None, replanner=None):
         from .planning_viz import render_gaps
         render_gaps(plan, result, args.out)
     if plan is not None or replanner is not None:
+        from .st_viz import render_st
+        render_st(result, plan.config if plan is not None else replanner.planning_config, args.out,
+                  history=replanner.history if replanner is not None else None)
         runtime = result.metrics["runtime_checks"]
         print(f"Actual sampled constraint check: {'no violation' if runtime['feasible'] else 'VIOLATION'}; "
               f"first={runtime['first_violation_time']}")

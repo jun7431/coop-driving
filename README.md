@@ -45,7 +45,7 @@ J = J_V1 + lambda_v2*J_V2
 
 feature 단위는 순서대로 m, m/s, m²/s³, m²입니다. 각각의 가중치 단위는 cost/m, cost·s/m, cost·s³/m², cost/m²이며 결합 λ는 무차원입니다. 양쪽 임시 가중치는 `wp=0.02, wv=1, wa=0.1, wl=2.5`, `lambda_v2=1`입니다. 진행거리·최종속도는 클수록 유리하고 가속도 불편함·종단 차로 이탈은 불리합니다. 선호 차로는 양쪽 1차로이며 좌회전까지의 거리에 따라 가중치를 바꾸지는 않습니다. 최소 결합 비용 + `tie_tolerance=1e-9` 이내는 동점으로 두고 `(V1 ID,V2 ID)` 사전순으로 선택합니다. 후보 나열 순서는 선택에 영향을 주지 않습니다.
 
-통신은 t=0에 지연 0인 `CandidateMessage` 함수 인자로 후보·샘플·feature·개별 비용을 전달합니다. `selection.json`에 메시지와 모든 조합을 저장하고, `decision_table.csv/md`에도 표를 저장·콘솔 출력합니다. `candidates.npz`는 공통 time, 후보 참조 상태·가속도와 조합별 간격 배열입니다. `candidate_comparison.png`는 모든 후보를 비교합니다. 선택된 경우 기존 `tracking.png`, `tracking_errors.png`, `initial_scene.png`, `final_scene.png`, 선택적 `episode.gif` 외에 `gaps.png`를 저장합니다. 실제 진단은 `metrics.json:metrics.runtime_checks`, 실제 간격·필요 간격·점유 활성 여부는 `trajectory.npz:runtime_pair_*`에 기록하며 쌍 순서는 V1:V2, V1:accident, V2:accident입니다.
+통신은 t=0에 지연 0인 `CandidateMessage` 함수 인자로 후보·샘플·feature·개별 비용을 전달합니다. `selection.json`에 메시지와 모든 조합을 저장하고, `decision_table.csv/md`에도 표를 저장·콘솔 출력합니다. `candidates.npz`는 공통 time, 후보 참조 상태·가속도와 조합별 간격 배열입니다. `candidate_comparison.png`는 모든 후보를 비교합니다. 선택된 경우 기존 `tracking.png`, `tracking_errors.png`, `initial_scene.png`, `final_scene.png`, 선택적 `episode.gif`(`--gif`) 외에 `gaps.png`와 `fig_st.png`를 저장합니다. `fig_st.png`는 차로별 s–t 선도로, 실제 차체 구간(실선), 활성 참조 중심(점선), 요구 간격 띠(앞차 후미 − (min_gap + time_headway·뒤차 속도) ~ 앞차 후미)와 띠 안에 들어간 뒤차 앞범퍼(x)를 표시합니다. 띠의 활성·위반 판정은 `feasibility.pair_gap`과 같습니다. 실제 진단은 `metrics.json:metrics.runtime_checks`, 실제 간격·필요 간격·점유 활성 여부는 `trajectory.npz:runtime_pair_*`에 기록하며 쌍 순서는 V1:V2, V1:accident, V2:accident입니다.
 
 ## 반복 재계획 (15초 데모)
 
@@ -68,7 +68,7 @@ uv run coopmerge simulate --replan --set replanning.period=0.5 \
 
 `replanning_history.json/csv`는 매 시각의 실제 상태, 후보별 비용·제약·선택 이유, 선택 변경·유지·실패, CPU 계산 시간을 저장합니다. `first_violation_time`은 계획 상대 시각, `first_violation_global_time`은 전역 시각입니다. `plans/000`, `001`, …에 각 결정표·후보 NPZ를 저장하고 유지 검사는 `previous_remaining/`에 별도로 저장합니다. 계산 시간은 후보 생성·평가·유지 검사까지이며 파일·그림 저장은 제외합니다. 계산 중 시뮬레이션 시계는 멈추며 실시간 deadline은 보장하지 않습니다.
 
-NPZ에는 시각별 활성 참조·추종 오차·안전 간격·입력, `active_plan_index`, `plan_selection_ids`, 각 계획의 경로를 저장합니다. 상태 시각의 참조는 다음 입력에 쓸 계획이며 마지막 상태만 마지막 계획을 표시합니다. GIF 점선도 활성 계획으로 갱신합니다. `replanning.png`는 선택·계산 시간, `inputs.png`는 입력, `gaps.png`는 실제 간격, `tracking.png`는 목표·실제 경로와 속도입니다.
+NPZ에는 시각별 활성 참조·추종 오차·안전 간격·입력, `active_plan_index`, `plan_selection_ids`, 각 계획의 경로를 저장합니다. 상태 시각의 참조는 다음 입력에 쓸 계획이며 마지막 상태만 마지막 계획을 표시합니다. GIF 점선도 활성 계획으로 갱신합니다. `replanning.png`는 선택·계산 시간, `inputs.png`는 입력, `gaps.png`는 실제 간격, `tracking.png`는 목표·실제 경로와 속도입니다. `fig_st.png`는 `--plan`과 같은 차로별 s–t 선도에 결정 시각(세로선)과 선택 변경(진한 세로선과 선택 조합 라벨)을 더합니다. 애니메이션은 두 모드 모두 `--gif`로 `episode.gif`를 저장합니다(ffmpeg가 없는 환경 기준, mp4는 만들지 않음).
 
 기존 최소 비용·동점 규칙을 사용하며 switch penalty나 hysteresis는 추가하지 않았습니다. 기본 장면의 진행·양보 재선택을 그대로 기록합니다. 입력 변화량은 측정하되 jerk 한계나 허용 jump 판정값은 새로 정하지 않았습니다. 임시 결정과 안정화·fallback 논의는 `notes/decisions_log.md`에 있습니다.
 

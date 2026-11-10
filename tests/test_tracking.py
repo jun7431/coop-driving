@@ -5,11 +5,13 @@ import math
 import numpy as np
 import pytest
 
+from coopmerge.planning import SelectedReferences, plan_once
+from coopmerge.replanning import ReplanningController
 from coopmerge.tracking import (ReferencePath, SpeedProfile, TrackingController,
                                 TrackingReferences, normalize_inputs, pure_pursuit_curvature)
 from coopmerge.v3_env import V3Env, VehicleState
 from coopmerge.v3_rollout import run_simulation
-from coopmerge.v3_scene import DEFAULT_CONFIG, configure_all
+from coopmerge.v3_scene import DEFAULT_CONFIG, configure_all, configure_replanning
 
 
 @pytest.mark.ai_expected
@@ -71,10 +73,13 @@ def test_lane_change_reference_uses_total_center_speed_and_smooth_endpoints():
 
 def test_controller_reacts_to_current_speed_and_lateral_state():
     scene, config = configure_all()
-    controller = TrackingController(TrackingReferences(scene, config, "combined"))
+    references = TrackingReferences(scene, config, "combined")
+    controller = TrackingController(references)
     state = V3Env(scene).get_state()
-    v1 = replace(state.vehicles[0], s=300, d=scene.lane_d(config.target_lane), v=config.v1_target_speed)
-    v2 = replace(state.vehicles[1], s=200, v=config.v2_target_speed)
+    # Place both vehicles at their reference s so the position term stays unsaturated.
+    s1, s2 = (float(vehicle.at_time(12)[0]) for vehicle in references.vehicles)
+    v1 = replace(state.vehicles[0], s=s1, d=scene.lane_d(config.target_lane), v=config.v1_target_speed)
+    v2 = replace(state.vehicles[1], s=s2, v=config.v2_target_speed)
     state = replace(state, step=1200, time=12, vehicles=(v1, v2))
     nominal = controller(state)
     perturbed = controller(replace(state, vehicles=(replace(v1, d=v1.d + 0.2, v=v1.v - 1), v2)))
@@ -83,10 +88,53 @@ def test_controller_reacts_to_current_speed_and_lateral_state():
     np.testing.assert_array_equal(perturbed[1], nominal[1])
 
 
+def test_position_term_accelerates_when_behind_reference_and_is_off_at_zero_gain():
+    scene, config = configure_all()
+    state = V3Env(scene).get_state()
+    commands = {}
+    for gain in (config.position_kp, 0.0):
+        references = TrackingReferences(scene, replace(config, position_kp=gain), "combined")
+        s1, s2 = (float(vehicle.at_time(12)[0]) for vehicle in references.vehicles)
+        v1 = replace(state.vehicles[0], s=s1, d=scene.lane_d(config.target_lane), v=config.v1_target_speed)
+        v2 = replace(state.vehicles[1], s=s2, v=config.v2_target_speed)
+        on_reference = replace(state, step=1200, time=12, vehicles=(v1, v2))
+        behind = replace(on_reference, vehicles=(replace(v1, s=s1 - 2.0), v2))
+        controller = TrackingController(references)
+        commands[gain] = controller(on_reference), controller(behind)
+    nominal, behind = commands[config.position_kp]
+    assert behind[0, 0] > nominal[0, 0]  # behind its reference s: more acceleration
+    np.testing.assert_array_equal(behind[1], nominal[1])  # the other vehicle is unaffected
+    nominal, behind = commands[0.0]
+    assert behind[0, 0] == nominal[0, 0]  # zero gain: the s offset does not change acceleration
+
+
+@pytest.mark.parametrize("mode", ["plan", "replan"])
+def test_position_feedback_reduces_max_s_tracking_error_in_the_same_scene(mode):
+    """Relative comparison only (team decision 2026-11-10): no numeric threshold."""
+    scene, tracking, planning, rolling = configure_replanning()
+    errors = {}
+    for gain in (tracking.position_kp, 0.0):
+        config = replace(tracking, position_kp=gain)
+        env = V3Env(scene)
+        if mode == "plan":
+            references = SelectedReferences(scene, config, plan_once(scene, config, planning, env.get_state()))
+            result = run_simulation(env, TrackingController(references))
+            references.compare(result)
+        else:
+            controller = ReplanningController(scene, config, planning, rolling)
+            result = run_simulation(env, controller, observer=controller.observe)
+            controller.compare(result)
+        errors[gain] = np.abs(result.arrays["s_error"]).max(axis=0)
+    assert np.all(errors[tracking.position_kp] < errors[0.0])
+
+
 @pytest.mark.ai_expected
 @pytest.mark.parametrize("mode", ["lane-change", "slowdown", "combined"])
 def test_closed_loop_behaviors_and_runtime_judges(mode):
     scene, config = configure_all()
+    # Exact speed holds below are for the speed-feedback law alone (team decision 2026-11-10);
+    # the position term trades tiny speed deviations for s tracking and is tested separately.
+    config = replace(config, position_kp=0.0)
     if mode == "slowdown":
         scene = replace(scene, v1=0)
     references = TrackingReferences(scene, config, mode)
@@ -122,7 +170,8 @@ def test_legacy_scene_file_and_tracking_overrides_remain_supported(tmp_path):
 
 
 @pytest.mark.parametrize("assignment", ["tracking.typo=1", "tracking.decel=0",
-                                       "tracking.pp_min=100", "tracking.speed_kp=-1"])
+                                       "tracking.pp_min=100", "tracking.speed_kp=-1",
+                                       "tracking.position_kp=-1"])
 def test_invalid_tracking_settings_are_rejected(assignment):
     with pytest.raises(ValueError):
         configure_all([assignment])

@@ -160,9 +160,10 @@ class TrackingReferences:
         path_error = np.array([[self.vehicles[i].path.project(state[i, :2])[1] for i in (0, 1)]
                                for state in actual])
         speed_error = actual[:, :, 3] - reference[:, :, 3]
+        s_error = actual[:, :, 0] - reference[:, :, 0]
         acceleration = np.stack([vehicle.profile.sample(time)[1] for vehicle in self.vehicles], axis=1)
         rollout.arrays.update(reference_states=reference, reference_acceleration=acceleration,
-                              path_error=path_error, speed_error=speed_error,
+                              path_error=path_error, speed_error=speed_error, s_error=s_error,
                               path_V1=self.vehicles[0].path.points, path_V2=self.vehicles[1].path.points)
         metrics = {"reference_completion_time": self.completion_time,
                    "reference_complete": bool(time[-1] >= self.completion_time)}
@@ -170,6 +171,7 @@ class TrackingReferences:
             metrics[name] = {
                 "max_path_error_m": float(path_error[:, i].max()),
                 "max_speed_tracking_error_mps": float(np.abs(speed_error[:, i]).max()),
+                "max_s_tracking_error_m": float(np.abs(s_error[:, i]).max()),
                 "final_speed_error_mps": float(abs(actual[-1, i, 3] - self.vehicles[i].profile.target)),
                 "final_reference_speed_error_mps": float(abs(speed_error[-1, i])),
                 "final_lateral_error_m": float(abs(actual[-1, i, 1] - self.vehicles[i].states[-1, 1])),
@@ -209,7 +211,11 @@ class TrackingController:
         local_time = state.time - getattr(self.references, "time_origin", 0.0)
         for car, reference in zip(state.vehicles, self.references.vehicles):
             speed, acceleration = reference.profile.sample(local_time)
-            acceleration = float(acceleration) + config.speed_kp * (float(speed) - car.v)
+            # Time-indexed position term: feasibility was checked on the planned
+            # timing, so the longitudinal position s is held to s_ref(t) as well.
+            position = float(np.interp(local_time, reference.time, reference.states[:, 0]))
+            acceleration = (float(acceleration) + config.speed_kp * (float(speed) - car.v)
+                            + config.position_kp * (position - car.s))
             # Delayed candidates hold the initial lane until their scheduled start;
             # otherwise geometric lookahead would anticipate the delayed maneuver.
             path = reference.wait_path if local_time < reference.lane_change_start else reference.path

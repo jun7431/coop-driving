@@ -174,7 +174,8 @@ def test_previous_remaining_is_rechecked_and_original_expiry_never_extended(monk
 
 @pytest.mark.ai_expected
 def test_no_feasible_continuation_stops_before_next_input_without_braking(monkeypatch):
-    env, controller = make_controller(duration=3)
+    # Speed-feedback law alone, so V1 holds exactly 30 m/s (team decision 2026-11-10).
+    env, controller = make_controller(duration=3, overrides=["tracking.position_kp=0"])
     real = controller._evaluate
     def evaluate(world, horizon, only_specs=None):
         plan = real(world, horizon, only_specs)

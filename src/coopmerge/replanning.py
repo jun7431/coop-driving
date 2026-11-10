@@ -149,8 +149,9 @@ class ReplanningController:
             errors = np.stack([r[2] for r in records])
             actual = rollout.arrays["vehicles"]
             speed_error = actual[:, :, 3]-refs[:, :, 3]
+            s_error = actual[:, :, 0]-refs[:, :, 0]
             rollout.arrays.update(reference_states=refs, reference_acceleration=np.stack([r[1] for r in records]),
-                                  path_error=errors, speed_error=speed_error,
+                                  path_error=errors, speed_error=speed_error, s_error=s_error,
                                   active_plan_index=np.array([r[3] for r in records]),
                                   plan_selection_ids=np.asarray([p.ids for p in self.active_plans]),
                                   path_V1=refs[:, 0, :2], path_V2=refs[:, 1, :2])
@@ -162,6 +163,7 @@ class ReplanningController:
                 target = self.active.vehicles[i].profile.target
                 metrics[name] = {"max_path_error_m": float(errors[:, i].max()),
                                  "max_speed_tracking_error_mps": float(np.abs(speed_error[:, i]).max()),
+                                 "max_s_tracking_error_m": float(np.abs(s_error[:, i]).max()),
                                  "final_speed_error_mps": abs(rollout.final_state.vehicles[i].v-target),
                                  "final_reference_speed_error_mps": float(abs(speed_error[-1, i])),
                                  "target_speed_mps": target,

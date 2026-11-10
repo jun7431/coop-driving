@@ -103,12 +103,13 @@ uv run coopmerge simulate --demo combined --set tracking.lane_change_time=5 \
 | `pp_base`, `pp_time` | 4 m, 0.6 s | lookahead = base + time·현재 속도 |
 | `pp_min`, `pp_max` | 5, 30 m | lookahead 범위 |
 | `speed_kp` | 1.5 /s | 속도 오차 피드백 게인 |
+| `position_kp` | 0.5 /s² | 시간 기준 위치 오차 게인 k_s (PROVISIONAL) |
 
 V1 횡방향 참조는 quintic 곡선으로 양 끝 횡속도·횡가속도가 0입니다. 모델의 `v`가 차량 중심의 전체 속도이므로 `ds/dt = sqrt(v_ref² − (dd/dt)²)`를 적분합니다. V1이 30 m/s를 유지할 때 참조 차선변경은 4초입니다. Pure pursuit의 미리보기 때문에 실제 경로·도착 시각에는 추종 오차가 있습니다.
 
 V2 속도 프로파일은 가속도를 0→−2→0 m/s²로 부드럽게 바꿉니다. 기본값에서는 감속 참조가 8.5초에 20 m/s에 도달한 뒤 유지됩니다. 감속량이 작으면 램프를 줄입니다. `decel`은 참조 프로파일의 크기이며 실제 제어 입력 한계는 기존 `accel_scale`입니다.
 
-Pure pursuit는 **모델의 차량 중심 위치와 방향**에서 목표점을 구하고 `곡률 = 2·목표점의 차량 좌표계 횡거리 / 실제 목표점 거리²`를 직접 출력합니다. rear-axle 위치나 축거·조향각으로 바꾸지 않습니다. 종방향은 `a = a_ref + speed_kp·(v_ref−v)`입니다. 물리 단위 입력을 `[accel_scale, curv_scale]`로 나누고 [-1,1]로 제한해 매 스텝 기존 모델에 전달합니다.
+Pure pursuit는 **모델의 차량 중심 위치와 방향**에서 목표점을 구하고 `곡률 = 2·목표점의 차량 좌표계 횡거리 / 실제 목표점 거리²`를 직접 출력합니다. rear-axle 위치나 축거·조향각으로 바꾸지 않습니다. 종방향은 `a = a_ref + speed_kp·(v_ref−v) + position_kp·(s_ref−s)`입니다. `s_ref`는 같은 시각의 참조 종방향 위치이고, `--replan`에서는 결정마다 참조가 실제 s에서 다시 시작합니다. `trajectory.npz:s_error`(실제 s − 참조 s)와 `metrics.tracking.*.max_s_tracking_error_m`에 기록합니다. 물리 단위 입력을 `[accel_scale, curv_scale]`로 나누고 [-1,1]로 제한해 매 스텝 기존 모델에 전달합니다.
 
 출력에는 기존 상태·입력·사건 기록과 다음이 추가됩니다.
 

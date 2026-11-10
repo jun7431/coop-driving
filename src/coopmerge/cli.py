@@ -207,6 +207,7 @@ def _simulate_v3(args, env, references, plan=None, replanner=None):
                 "path_V1/path_V2": "fixed planned center path points (including lookahead extension)",
                 "path_error": "(N+1, 2): minimum Euclidean distance to the reference polyline [m]",
                 "speed_error": "(N+1, 2): actual speed minus time-indexed reference speed [m/s]",
+                "s_error": "(N+1, 2): actual s minus time-indexed reference s [m]",
                 "final_speed_error_mps": "absolute error to the profile's final target, including early termination",
             },
         })

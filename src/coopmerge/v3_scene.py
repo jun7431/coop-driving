@@ -104,6 +104,7 @@ class TrackingConfig:
     pp_min: float
     pp_max: float
     speed_kp: float
+    position_kp: float
 
     def __post_init__(self):
         for field in fields(self):

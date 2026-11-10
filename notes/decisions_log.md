@@ -32,7 +32,9 @@
 | 참조 차선변경 4초 quintic, 양 끝 횡속도·횡가속도 0. 전체 중심 속도를 맞추기 위해 종방향 속도 sqrt(v²−d_dot²)를 적분 | `tracking.py:_vehicle_reference` | AI-provisional: 참조 형상·시간 | README·팀 확정 전 |
 | 참조 가속도 크기 2 m/s², 코사인 램프 1초. 기본 감속 참조 길이 8.5초. 속도 변화가 작으면 램프를 줄임 | `tracking.py:SpeedProfile`, `configs/v3.toml` | AI-provisional | README·팀 확정 전 |
 | Pure pursuit 기준점은 모델의 차량 중심. 곡률은 2*y_local/거리², 축거·rear-axle 변환 없음 | `tracking.py:pure_pursuit_curvature` | team: 모델 기준 일치; AI-provisional: 구현 | README·기하 테스트 |
-| lookahead=clip(4+0.6*v,5,30)m. 종가속도 a_ref+1.5*(v_ref−v). 물리 입력을 기존 스케일로 정규화하고 [-1,1] 제한 | `configs/v3.toml`, `tracking.py:TrackingController` | AI-provisional: 제어 게인·lookahead | README·팀 확정 전 |
+| lookahead=clip(4+0.6*v,5,30)m. 종가속도 a_ref+1.5*(v_ref−v)+k_s*(s_ref−s). 물리 입력을 기존 스케일로 정규화하고 [-1,1] 제한 | `configs/v3.toml`, `tracking.py:TrackingController` | AI-provisional: 제어 게인·lookahead | README·팀 확정 전 |
+| 종방향 위치 항 k_s=`tracking.position_kp`=0.5 /s². speed_kp=1.5와 함께 오차식 ë+1.5ė+0.5e=0이 약간 과감쇠(ζ≈1.06, 극 −0.5·−1)가 되도록 고름. s_ref는 참조 states의 s를 시간 보간 | `configs/v3.toml:[tracking]`, `tracking.py:TrackingController` | team: 위치 항 추가(2026-11-10); AI-provisional: 게인 값 | README·팀 확정 전 |
+| k_s 도입으로 '속도를 정확히 유지'하던 기존 테스트 3개는 position_kp=0으로 실행해 원래 기대값을 유지. k_s 효과는 같은 장면 max abs(s_ref−s) 상대 비교로만 검증 | `tests/test_tracking.py`, `tests/test_replanning.py` | team (2026-11-10) | 해당 없음 |
 | 경로 오차는 참조 polyline 최소 거리. 최종 속도 오차는 최종 목표 기준, 같은 시각 참조 오차도 별도 기록. reference_complete는 참조 시간 도달 여부 | `tracking.py:TrackingReferences.compare` | AI-provisional: 지표 정의 | README·결과 JSON |
 
 ## 후보 파이프라인 추가 결정 (모두 별도 팀 확정 필요)

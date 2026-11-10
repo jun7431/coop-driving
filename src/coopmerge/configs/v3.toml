@@ -47,6 +47,7 @@ pp_time = 0.6
 pp_min = 5.0
 pp_max = 30.0
 speed_kp = 1.5            # acceleration = reference acceleration + kp*(v_ref-v)
+position_kp = 0.5         # k_s: adds k_s*(s_ref-s); with speed_kp=1.5 the error dynamics are slightly overdamped
 
 # PROVISIONAL DEMO SETTINGS, pending team agreement. One selection at t=0 only.
 # These checks are sampled over [0,horizon], not a continuous-time/beyond-horizon guarantee.

@@ -15,7 +15,7 @@ import torch
 from .sim.geometry import obb_overlap
 from .sim.judges import offroad_judge
 from .sim.scenario import dilate
-from .v3_scene import SceneConfig
+from .v3_scene import SceneConfig, sample_scene
 
 
 VEHICLE_IDS = ("V1", "V2")
@@ -74,6 +74,8 @@ class StepResult:
 
 class V3Env:
     def __init__(self, scene: SceneConfig):
+        self.base_scene = scene
+        scene, self.randomization_seed = sample_scene(scene)
         self.scene = scene
         self._states = torch.tensor([
             [scene.s1, scene.lane_d(scene.lane1), scene.yaw1, scene.v1],

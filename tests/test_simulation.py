@@ -5,10 +5,10 @@ import numpy as np
 import pytest
 import torch
 
-from coopmerge.sim import SimConfig
-from coopmerge.sim.geometry import obb_overlap
-from coopmerge.sim.judges import offroad_judge
-from coopmerge.sim.obs import obs_dim
+from coop.sim import SimConfig
+from coop.sim.geometry import obb_overlap
+from coop.sim.judges import offroad_judge
+from coop.sim.obs import obs_dim
 
 
 @pytest.mark.ai_expected

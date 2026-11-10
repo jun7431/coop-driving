@@ -3,7 +3,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "coopmerge"
+name = "coop"
 version = "0.1.0"
 description = "Minimal driving simulation scaffold based on the Physical AI Student Kit"
 readme = "README.md"
@@ -19,7 +19,7 @@ dependencies = [
 dev = ["pytest>=7.0"]
 
 [project.scripts]
-coopmerge = "coopmerge.cli:main"
+coop = "coop.cli:main"
 
 [tool.uv.sources]
 torch = [
@@ -33,10 +33,10 @@ explicit = true
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["coopmerge*"]
+include = ["coop*"]
 
 [tool.setuptools.package-data]
-coopmerge = ["assets/fonts/*", "configs/*.toml"]
+coop = ["assets/fonts/*", "configs/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

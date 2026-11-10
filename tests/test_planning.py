@@ -8,20 +8,20 @@ from PIL import Image
 import pytest
 import torch
 
-from coopmerge.cli import main
-from coopmerge.feasibility import (RuntimeSafetyMonitor, check_execution, check_trajectories, occupied_lanes,
+from coop.cli import main
+from coop.feasibility import (RuntimeSafetyMonitor, check_execution, check_trajectories, occupied_lanes,
                                    pair_gap, sat_margin)
-from coopmerge.planning import (SelectedReferences, evaluate_messages, plan_once,
+from coop.planning import (SelectedReferences, evaluate_messages, plan_once,
                                 select_combination, vehicle_cost)
-from coopmerge.sim.geometry import obb_overlap
-from coopmerge.tracking import TrackingController
-from coopmerge.v3_env import V3Env
-from coopmerge.v3_rollout import run_simulation
-from coopmerge.v3_scene import configure_pipeline
+from coop.sim.geometry import obb_overlap
+from coop.tracking import TrackingController
+from coop.v3_env import V3Env
+from coop.v3_rollout import run_simulation
+from coop.v3_scene import configure_pipeline
 
 
 def setup():
-    scene, tracking, config = configure_pipeline()
+    scene, tracking, config = configure_pipeline(["randomization.enabled=false"])
     return scene, tracking, config, V3Env(scene).get_state()
 
 
@@ -204,7 +204,8 @@ def test_planned_and_actual_violations_are_kept_separate():
 def test_plan_cli_records_selected_execution_and_images(tmp_path, monkeypatch):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
     out = tmp_path/"selected"
-    main(["simulate", "--plan", "--set", "T_demo=0.2", "--set", "planning.horizon=0.2",
+    main(["simulate", "--set", "randomization.enabled=false", "--plan",
+          "--set", "T_demo=0.2", "--set", "planning.horizon=0.2",
           "--gif", "--out", str(out)])
     decision = json.loads((out/"selection.json").read_text())
     metadata = json.loads((out/"metrics.json").read_text())
@@ -226,7 +227,8 @@ def test_all_infeasible_never_steps_or_runs_controller(tmp_path, monkeypatch):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
     monkeypatch.setattr(V3Env, "step", lambda *args: pytest.fail("infeasible plan must not execute"))
     out = tmp_path/"infeasible"
-    main(["simulate", "--plan", "--set", "planning.min_gap=10000", "--gif", "--out", str(out)])
+    main(["simulate", "--set", "randomization.enabled=false", "--plan",
+          "--set", "planning.min_gap=10000", "--gif", "--out", str(out)])
     decision = json.loads((out/"selection.json").read_text())
     assert decision["status"] == "INFEASIBLE" and decision["selected"] is None
     assert not any(row["feasible"] for row in decision["combinations"])
@@ -259,13 +261,15 @@ def test_slow_candidate_never_silently_accelerates_from_below_slow_speed():
 
 @pytest.mark.ai_expected
 def test_config_can_override_candidates_and_legacy_scene_remains_supported(tmp_path):
-    scene, tracking, config = configure_pipeline(["planning.v1_candidates.1.lane_change_start=6", "planning.v2_slow=0"])
+    scene, tracking, config = configure_pipeline([
+        "randomization.enabled=false", "planning.v1_candidates.1.lane_change_start=6", "planning.v2_slow=0"])
     assert config.v1_candidates[1].lane_change_start == 6
     assert config.v2_slow == 0
     old = tmp_path/"old.toml"
-    from coopmerge.v3_scene import DEFAULT_CONFIG
+    from coop.v3_scene import DEFAULT_CONFIG
     old.write_text(DEFAULT_CONFIG.read_text().split("[tracking]")[0])
-    assert configure_pipeline(config_path=old)[2] == configure_pipeline()[2]
+    expected = configure_pipeline(["randomization.enabled=false"])[2]
+    assert configure_pipeline(["randomization.enabled=false"], config_path=old)[2] == expected
 
 
 @pytest.mark.parametrize("override", ["planning.typo=1", "planning.eval_dt=0", "planning.min_gap=-1",
@@ -273,12 +277,12 @@ def test_config_can_override_candidates_and_legacy_scene_remains_supported(tmp_p
                                        "planning.v1_candidates.1.decel=0", "planning.v1_candidates.-1.decel=2"])
 def test_invalid_planning_configuration_is_rejected(override):
     with pytest.raises(ValueError):
-        configure_pipeline([override])
+        configure_pipeline(["randomization.enabled=false", override])
 
 
 @pytest.mark.parametrize("options", [["--action-v1", "0", "0"], ["--set", "T_demo=16"], ["--demo", "combined"]])
 def test_plan_cli_rejects_ambiguous_or_unevaluated_execution(tmp_path, options):
     with pytest.raises(SystemExit) as error:
-        main(["simulate", "--plan", *options, "--out", str(tmp_path/"run")])
+        main(["simulate", "--set", "randomization.enabled=false", "--plan", *options, "--out", str(tmp_path/"run")])
     assert error.value.code == 2
     assert not (tmp_path/"run").exists()

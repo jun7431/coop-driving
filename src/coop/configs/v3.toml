@@ -33,6 +33,19 @@ offroad_tol_px = 1
 terminate_on_collision = true
 terminate_on_offroad = true
 
+# team: enable small initial-condition changes.
+# PROVISIONAL: demo variation ranges, pending team confirmation.
+# Speeds use the part of [-range, +range] inside [0, v_max].
+# V1/V2 positions vary independently. Accident s = sampled V1 s + sampled D_acc.
+[randomization]
+enabled = true
+seed = "random"          # random each run; use a nonnegative integer to reproduce
+v1_speed_range = 1.0      # m/s; default V1 29..31
+v2_speed_range = 1.0      # m/s; default V2 34..35 because v_max=35
+v1_position_range = 2.0  # m, offset from baseline s1
+v2_position_range = 2.0  # m, offset from baseline s1-D_2
+accident_distance_range = 2.0  # m, offset from baseline D_acc
+
 # Automatic tracking demo. Target speeds/lane follow the latest team request.
 [tracking]
 v1_target_speed = 30.0

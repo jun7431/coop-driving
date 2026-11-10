@@ -5,15 +5,15 @@ import numpy as np
 import pytest
 import torch
 
-from coopmerge.controller import compute_actions
-from coopmerge.v3_env import V3Env
-from coopmerge.v3_rollout import run_simulation
-from coopmerge.v3_scene import DEFAULT_CONFIG, configure
+from coop.controller import compute_actions
+from coop.v3_env import V3Env
+from coop.v3_rollout import run_simulation
+from coop.v3_scene import DEFAULT_CONFIG, configure
 
 
 @pytest.mark.ai_expected
 def test_default_initial_arrangement_and_zero_input():
-    scene = replace(configure(), T_demo=1.0)
+    scene = replace(configure(["randomization.enabled=false"]), T_demo=1.0)
     env = V3Env(scene)
     initial = env.get_state()
     assert [(v.s, v.d, v.v) for v in initial.vehicles] == [(0, 0, 30), (-100, 3.5, 35)]
@@ -35,7 +35,7 @@ def test_default_initial_arrangement_and_zero_input():
 @pytest.mark.parametrize("vehicle", [0, 1], ids=["V1", "V2"])
 @pytest.mark.parametrize("channel", [0, 1], ids=["braking", "curvature"])
 def test_each_input_changes_only_its_vehicle(vehicle, channel):
-    scene = replace(configure(), T_demo=0.2)
+    scene = replace(configure(["randomization.enabled=false"]), T_demo=0.2)
     baseline = run_simulation(V3Env(scene), compute_actions)
     u = np.zeros((2, 2))
     u[vehicle, channel] = -0.5 if channel == 0 else 0.02
@@ -55,7 +55,7 @@ def test_each_input_changes_only_its_vehicle(vehicle, channel):
 
 
 def test_both_vehicle_equations_match_original_kit(make_env, sim_cfg):
-    scene = replace(configure(), v1=8.0, v2=8.0, dt_sim=sim_cfg.dt, T_demo=1.0,
+    scene = replace(configure(["randomization.enabled=false"]), v1=8.0, v2=8.0, dt_sim=sim_cfg.dt, T_demo=1.0,
                     v_max=sim_cfg.action.v_max)
     env = V3Env(scene)
     refs = [make_env(), make_env()]
@@ -73,7 +73,7 @@ def test_both_vehicle_equations_match_original_kit(make_env, sim_cfg):
 
 @pytest.mark.ai_expected
 def test_stopped_vehicles_remain_stopped_then_can_accelerate():
-    scene = configure(["v1=0", "v2=0", "T_demo=0.1"])
+    scene = configure(["randomization.enabled=false", "v1=0", "v2=0", "T_demo=0.1"])
     env = V3Env(scene)
     initial = env.get_state().vehicles
     stopped = env.step([[0, 0], [-1, 0]])
@@ -91,7 +91,7 @@ def test_config_file_overrides_positions_lanes_and_zero_speed(tmp_path):
     config = tmp_path / "scene.toml"
     config.write_text(DEFAULT_CONFIG.read_text().replace("v1 = 30.0", "v1 = 0.0")
                       .replace("s1 = 0.0", "s1 = 10.0").replace("lane1 = 2", "lane1 = 3"))
-    scene = configure(["v2=0", "D_2=-40", "lane2=2", "accident_lane=1",
+    scene = configure(["randomization.enabled=false", "v2=0", "D_2=-40", "lane2=2", "accident_lane=1",
                        "D_acc=400", "D_turn=2500", "W=4"], config)
     state = V3Env(scene).get_state()
     assert [(v.s, v.d, v.v) for v in state.vehicles] == [(10, -4, 0), (50, 0, 0)]
@@ -104,19 +104,19 @@ def test_config_file_overrides_positions_lanes_and_zero_speed(tmp_path):
                                      "W=true", "terminate_on_collision=1", "unknown=1"])
 def test_invalid_config_is_rejected(override):
     with pytest.raises(ValueError):
-        configure([override])
+        configure(["randomization.enabled=false", override])
 
 
 def test_explicit_config_cannot_silently_drop_settings(tmp_path):
     path = tmp_path / "incomplete.toml"
     path.write_text("v1 = 0.0\n")
     with pytest.raises(ValueError, match="missing keys"):
-        configure(config_path=path)
+        configure(["randomization.enabled=false"], config_path=path)
 
 
 @pytest.mark.ai_expected
 def test_current_snapshot_is_immutable_and_has_no_future_log():
-    env = V3Env(configure())
+    env = V3Env(configure(["randomization.enabled=false"]))
     before = env.get_state()
     assert set(before.to_dict()) == {"step", "time", "vehicles", "accident", "road"}
     assert before.vehicles[1].s == -100  # no legacy 60 m observation cutoff
@@ -133,7 +133,7 @@ def test_current_snapshot_is_immutable_and_has_no_future_log():
 
 @pytest.mark.parametrize("actions", [[[0, 0]], [[0, 0], [float("nan"), 0]]])
 def test_invalid_actions_do_not_change_state(actions):
-    env = V3Env(configure())
+    env = V3Env(configure(["randomization.enabled=false"]))
     before = env.get_state()
     with pytest.raises(ValueError, match="finite.*2, 2"):
         env.step(actions)
@@ -142,7 +142,7 @@ def test_invalid_actions_do_not_change_state(actions):
 
 @pytest.mark.ai_expected
 def test_recorded_inputs_align_with_actual_state_changes_and_speed_clipping():
-    scene = replace(configure(), v1=0.0, v2=0.1, T_demo=0.1)
+    scene = replace(configure(["randomization.enabled=false"]), v1=0.0, v2=0.1, T_demo=0.1)
     result = run_simulation(V3Env(scene), lambda state: [[0, 0], [-2, 0]])
     arrays = result.arrays
     n = result.metrics["length"]
@@ -161,7 +161,7 @@ def test_recorded_inputs_align_with_actual_state_changes_and_speed_clipping():
 
 
 def test_v2_contact_with_accident_is_detected():
-    scene = configure(["lane2=2", "D_2=-290", "dt_sim=0.1", "T_demo=1"])
+    scene = configure(["randomization.enabled=false", "lane2=2", "D_2=-290", "dt_sim=0.1", "T_demo=1"])
     result = run_simulation(V3Env(scene), compute_actions)
     assert result.metrics["collision_pairs"] == [["V2", "accident"]]
     assert result.metrics["termination_reasons"] == ["collision"]
@@ -169,14 +169,14 @@ def test_v2_contact_with_accident_is_detected():
 
 
 def test_v2_offroad_is_detected():
-    result = run_simulation(V3Env(configure(["yaw2=0.2", "T_demo=1"])), compute_actions)
+    result = run_simulation(V3Env(configure(["randomization.enabled=false", "yaw2=0.2", "T_demo=1"])), compute_actions)
     assert result.metrics["offroad_vehicles"] == ["V2"]
     assert result.metrics["termination_reasons"] == ["offroad"]
 
 
 @pytest.mark.ai_expected
 def test_initial_contact_produces_one_state_and_no_fabricated_input():
-    env = V3Env(configure(["D_2=0", "lane2=2", "v1=0", "v2=0"]))
+    env = V3Env(configure(["randomization.enabled=false", "D_2=0", "lane2=2", "v1=0", "v2=0"]))
     result = run_simulation(env, lambda state: pytest.fail("controller must not run after initial termination"))
     assert result.metrics["length"] == 0
     assert result.metrics["collision_pairs"] == [["V1", "V2"]]

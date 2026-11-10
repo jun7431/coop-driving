@@ -5,13 +5,13 @@ import math
 import numpy as np
 import pytest
 
-from coopmerge.planning import SelectedReferences, plan_once
-from coopmerge.replanning import ReplanningController
-from coopmerge.tracking import (ReferencePath, SpeedProfile, TrackingController,
+from coop.planning import SelectedReferences, plan_once
+from coop.replanning import ReplanningController
+from coop.tracking import (ReferencePath, SpeedProfile, TrackingController,
                                 TrackingReferences, normalize_inputs, pure_pursuit_curvature)
-from coopmerge.v3_env import V3Env, VehicleState
-from coopmerge.v3_rollout import run_simulation
-from coopmerge.v3_scene import DEFAULT_CONFIG, configure_all, configure_replanning
+from coop.v3_env import V3Env, VehicleState
+from coop.v3_rollout import run_simulation
+from coop.v3_scene import DEFAULT_CONFIG, configure_all, configure_replanning
 
 
 @pytest.mark.ai_expected
@@ -37,7 +37,7 @@ def test_speed_profile_is_smooth_bounded_and_reaches_target(initial, target):
 @pytest.mark.ai_expected
 @pytest.mark.parametrize("heading", [0, math.pi / 2])
 def test_pure_pursuit_circle_uses_model_center_without_axle_offset(heading):
-    _, config = configure_all()
+    _, config = configure_all(["randomization.enabled=false"])
     lookahead = math.sqrt(40)
     config = replace(config, pp_base=lookahead, pp_time=0, pp_min=lookahead, pp_max=lookahead)
     center = np.array([12.0, 7.0])
@@ -51,7 +51,7 @@ def test_pure_pursuit_circle_uses_model_center_without_axle_offset(heading):
 
 @pytest.mark.ai_expected
 def test_physical_inputs_are_scaled_clipped_and_applied_by_existing_model():
-    scene, _ = configure_all()
+    scene, _ = configure_all(["randomization.enabled=false"])
     normalized = normalize_inputs([[3, 0.125], [-12, -1]], scene)
     np.testing.assert_allclose(normalized, [[0.5, 0.5], [-1, -1]])
     result = V3Env(scene).step(normalized)
@@ -60,7 +60,7 @@ def test_physical_inputs_are_scaled_clipped_and_applied_by_existing_model():
 
 @pytest.mark.ai_expected
 def test_lane_change_reference_uses_total_center_speed_and_smooth_endpoints():
-    scene, config = configure_all()
+    scene, config = configure_all(["randomization.enabled=false"])
     ref = TrackingReferences(scene, config, "lane-change").vehicles[0]
     end = round(config.lane_change_time / scene.dt_sim)
     assert ref.states[0, 1] == scene.lane_d(scene.lane1)
@@ -72,7 +72,7 @@ def test_lane_change_reference_uses_total_center_speed_and_smooth_endpoints():
 
 
 def test_controller_reacts_to_current_speed_and_lateral_state():
-    scene, config = configure_all()
+    scene, config = configure_all(["randomization.enabled=false"])
     references = TrackingReferences(scene, config, "combined")
     controller = TrackingController(references)
     state = V3Env(scene).get_state()
@@ -89,7 +89,7 @@ def test_controller_reacts_to_current_speed_and_lateral_state():
 
 
 def test_position_term_accelerates_when_behind_reference_and_is_off_at_zero_gain():
-    scene, config = configure_all()
+    scene, config = configure_all(["randomization.enabled=false"])
     state = V3Env(scene).get_state()
     commands = {}
     for gain in (config.position_kp, 0.0):
@@ -111,7 +111,7 @@ def test_position_term_accelerates_when_behind_reference_and_is_off_at_zero_gain
 @pytest.mark.parametrize("mode", ["plan", "replan"])
 def test_position_feedback_reduces_max_s_tracking_error_in_the_same_scene(mode):
     """Relative comparison only (team decision 2026-11-10): no numeric threshold."""
-    scene, tracking, planning, rolling = configure_replanning()
+    scene, tracking, planning, rolling = configure_replanning(["randomization.enabled=false"])
     errors = {}
     for gain in (tracking.position_kp, 0.0):
         config = replace(tracking, position_kp=gain)
@@ -131,7 +131,7 @@ def test_position_feedback_reduces_max_s_tracking_error_in_the_same_scene(mode):
 @pytest.mark.ai_expected
 @pytest.mark.parametrize("mode", ["lane-change", "slowdown", "combined"])
 def test_closed_loop_behaviors_and_runtime_judges(mode):
-    scene, config = configure_all()
+    scene, config = configure_all(["randomization.enabled=false"])
     # Exact speed holds below are for the speed-feedback law alone (team decision 2026-11-10);
     # the position term trades tiny speed deviations for s tracking and is tested separately.
     config = replace(config, position_kp=0.0)
@@ -163,7 +163,7 @@ def test_closed_loop_behaviors_and_runtime_judges(mode):
 def test_legacy_scene_file_and_tracking_overrides_remain_supported(tmp_path):
     path = tmp_path / "old_scene.toml"
     path.write_text(DEFAULT_CONFIG.read_text().split("[tracking]")[0])
-    scene, tracking = configure_all(["v1=0", "tracking.speed_kp=2"], path)
+    scene, tracking = configure_all(["randomization.enabled=false", "v1=0", "tracking.speed_kp=2"], path)
     assert scene.v1 == 0
     assert tracking.speed_kp == 2
     assert tracking.v2_target_speed == 20
@@ -174,4 +174,4 @@ def test_legacy_scene_file_and_tracking_overrides_remain_supported(tmp_path):
                                        "tracking.position_kp=-1"])
 def test_invalid_tracking_settings_are_rejected(assignment):
     with pytest.raises(ValueError):
-        configure_all([assignment])
+        configure_all(["randomization.enabled=false", assignment])

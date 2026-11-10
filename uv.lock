@@ -188,7 +188,7 @@ wheels = [
 ]
 
 [[package]]
-name = "coopmerge"
+name = "coop"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

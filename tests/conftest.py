@@ -3,9 +3,9 @@ import numpy as np
 import pytest
 import torch
 
-from coopmerge.sim import SimConfig, VecEnv
-from coopmerge.sim.data import ScenarioBank
-from coopmerge.sim.scenario import ScenarioProc
+from coop.sim import SimConfig, VecEnv
+from coop.sim.data import ScenarioBank
+from coop.sim.scenario import ScenarioProc
 
 
 @pytest.fixture(scope="session", autouse=True)

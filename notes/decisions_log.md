@@ -2,11 +2,22 @@
 
 범위: 두 차량 모델·config·현재 상태 조회·실행 기록, 고정 참조 추종, 한 번의 후보 선택, 실제 상태 기반 반복 재계획. Design Doc과 def.md는 작성·수정하지 않았습니다.
 
+## 공유 준비와 초기 조건 랜덤화 (2026-11-10)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 패키지·import·실행 명령·시각화 표기를 `coop`/`COOP`로 통일. 기존 코드·실험 결과는 보존하고 생성 캐시·옛 패키지 metadata·빈 디렉터리만 정리 | `src/coop/`, `pyproject.toml`, `uv.lock`, `README.md` | team: 공유 준비·명칭 변경 요청 | README |
+| 기준 config를 보존하고 환경 생성 때 한 번만 초기 조건 샘플링. 실행마다 새 seed, 정수 seed로 재현, 비활성화하면 기존 기준값 그대로 사용 | `v3_scene.py:RandomizationConfig/sample_scene`, `v3_env.py:V3Env.__init__` | team | README |
+| 속도 범위 각 1 m/s, 위치·사고 거리 범위 각 2 m. 각 기준값에 독립 Uniform offset을 더함. 속도 offset 구간은 [0,v_max]를 벗어나지 않게 제한하므로 기본 V2는 34~35 m/s. 값 clipping·재샘플링은 하지 않음 | `configs/v3.toml:[randomization]`, `v3_scene.py:sample_scene` | team: 작은 Uniform 변동·유효 초기 조건; AI-provisional: 제안 범위·경계 구간 처리 | README |
+| V1 s'=기준 s1+δ1, V2 s'=기준 s1−기준 D_2+δ2, 실행 D_2'=V1 s'−V2 s'. 사고 거리'=기준 D_acc+δacc, 사고 위치=V1 s'+사고 거리'. 사고 절대 위치에 잡음을 다시 더하지 않음. 좌회전은 기존 V1 상대 거리 D_turn 유지 | `v3_scene.py:sample_scene/SceneConfig` | team: 독립 위치·사고 거리 변동; AI-provisional: 기존 거리 이름 유지 | README |
+| 추종·후보·재계획에 env.scene의 실제 초기 조건 공유. 실제 seed와 기준 설정은 metrics.json의 initialization, 유효 설정은 parameters, 실제 상태는 initial_state에 기록. one-shot 전부 infeasible이면 selection.json.initialization에 동일 정보 기록 | `cli.py:main/_simulate_v3`, `planning.py:save_plan` | team: 단일 샘플·실제 조건 기록 | README |
+| 기존 수치 회귀검사는 randomization.enabled=false를 명시. 기존 기대값·ai_expected 표시를 유지하며 새 검사는 고정 seed와 성질 비교를 사용 | `tests/test_*.py`, `tests/test_randomization.py` | team: 기준값 회귀·seed 검증 요청 | README |
+
 이전 초기 장면 데모의 V2 등속 로그 재생, 초기 속도에 따른 자동 상한 변경, v3 Kit 점수 기록은 이번 단계에서 교체했습니다. 기존 v3 프롬프트의 고정 3×2·one-shot 협상·특정 추종기는 최신 팀 계획의 확정 사항으로 사용하지 않습니다.
 
 | 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
 |---|---|---|---|
-| 3차로, V1 (0 m, 2차로, 30 m/s), V2 (−100 m, 1차로, 35 m/s), 사고 차량 (300 m, 2차로), 좌회전 2000 m | `src/coopmerge/configs/v3.toml` | team | README |
+| 3차로, V1 (0 m, 2차로, 30 m/s), V2 (−100 m, 1차로, 35 m/s), 사고 차량 (300 m, 2차로), 좌회전 2000 m | `src/coop/configs/v3.toml` | team | README |
 | 두 차량에 같은 가속도·곡률 입력 모델, 기본 입력 0, 속도 0 허용 | `v3_env.py:V3Env.step`, `controller.py:compute_actions` | team: 이번 요청 | README |
 | TOML 파일이 기본값의 유일한 원본, 표준 tomllib 사용. 완전한 파일 로드 후 --set 적용, 잘못된 키/타입 거부 | `v3_scene.py:configure` | AI-provisional: 의존성 없는 구현 형식 | README |
 | Python 3.12 실행 환경 유지 | `.python-version` | 기존 프로젝트 설정 | README |

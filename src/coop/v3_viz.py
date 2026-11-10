@@ -43,7 +43,7 @@ def _render_scene(scene, rollout, out, gif):
                        boxstyle="round,pad=0,rounding_size=0.012", transform=fig.transFigure,
                        facecolor="white", edgecolor=border, linewidth=.7, zorder=-2))
 
-    label(.035, .957, "COOPMERGE   /   SIMULATION", 10, weight="bold")
+    label(.035, .957, "COOP   /   SIMULATION", 10, weight="bold")
     label(.035, .912, "Three-lane driving demo", 25, ink, "bold")
     label(.036, .879, "Recorded vehicle states  /  rolling-reference tracking" if "active_plan_index" in rollout.arrays
           else "Recorded vehicle states  /  fixed-reference tracking" if reference is not None

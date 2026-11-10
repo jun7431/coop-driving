@@ -14,7 +14,7 @@ def render_candidates(scene, plan, out: Path):
     with plt.rc_context(style):
         fig, axes = plt.subplots(2, 2, figsize=(13, 8), facecolor="#F3F5F8")
         fig.subplots_adjust(left=.08, right=.97, top=.83, bottom=.12, hspace=.44, wspace=.25)
-        fig.text(.06, .945, "COOPMERGE  /  CANDIDATE EVALUATION", color="#65778A", fontsize=10, weight="bold")
+        fig.text(.06, .945, "COOP  /  CANDIDATE EVALUATION", color="#65778A", fontsize=10, weight="bold")
         fig.text(.06, .895, "Reference candidates", color="#182534", fontsize=24, weight="bold")
         messages = {message.sender: message for message in plan.messages}
         invalid = []
@@ -65,7 +65,7 @@ def render_gaps(plan, rollout, out: Path):
     with plt.rc_context({"font.family": "DejaVu Sans", "axes.spines.top": False, "axes.spines.right": False}):
         fig, axes = plt.subplots(3, 1, figsize=(12.8, 9), facecolor="#F3F5F8")
         fig.subplots_adjust(left=.09, right=.97, bottom=.10, top=.85, hspace=.50)
-        fig.text(.06, .95, "COOPMERGE  /  PLAN & EXECUTION", color="#65778A", fontsize=10, weight="bold")
+        fig.text(.06, .95, "COOP  /  PLAN & EXECUTION", color="#65778A", fontsize=10, weight="bold")
         fig.text(.06, .902, "Longitudinal bumper gaps", color="#182534", fontsize=23, weight="bold")
         for i, (ax, name) in enumerate(zip(axes, PAIR_IDS)):
             for time, values, prefix, color, title in (

@@ -5,9 +5,9 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from coopmerge.cli import main
-from coopmerge.sim.scenario import save_scenario
-from coopmerge.v3_scene import DEFAULT_CONFIG
+from coop.cli import main
+from coop.sim.scenario import save_scenario
+from coop.v3_scene import DEFAULT_CONFIG
 
 
 @pytest.mark.ai_expected
@@ -15,10 +15,10 @@ def test_v3_cli_records_both_vehicles_inputs_and_renders(tmp_path, monkeypatch, 
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "mpl"))
     config = tmp_path / "scene.toml"
     config.write_bytes(DEFAULT_CONFIG.read_bytes())
-    main(["check", "--config", str(config), "--set", "v1=0"])
+    main(["check", "--set", "randomization.enabled=false", "--config", str(config), "--set", "v1=0"])
     assert "two independently controlled vehicles" in capsys.readouterr().out
     out = tmp_path / "run"
-    main(["simulate", "--config", str(config), "--set", "T_demo=0.2",
+    main(["simulate", "--set", "randomization.enabled=false", "--config", str(config), "--set", "T_demo=0.2",
           "--action-v2", "-1", "0", "--gif", "--out", str(out)])
     metadata = json.loads((out / "metrics.json").read_text())
     assert metadata["parameters"]["T_demo"] == 0.2
@@ -61,7 +61,7 @@ def test_kit_check_and_simulate_remain_compatible(tmp_path, make_env, capsys):
 def test_cli_rejects_unknown_config_without_outputs(tmp_path):
     out = tmp_path / "run"
     with pytest.raises(SystemExit) as error:
-        main(["simulate", "--set", "typo=1", "--out", str(out)])
+        main(["simulate", "--set", "randomization.enabled=false", "--set", "typo=1", "--out", str(out)])
     assert error.value.code == 2
     assert not out.exists()
 
@@ -70,7 +70,7 @@ def test_cli_rejects_unknown_config_without_outputs(tmp_path):
 def test_two_second_v2_braking_releases_input_and_continues_to_obstacle(tmp_path, monkeypatch):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "mpl"))
     out = tmp_path / "run"
-    main(["simulate", "--set", "T_demo=15", "--action-v2", "-1", "0",
+    main(["simulate", "--set", "randomization.enabled=false", "--set", "T_demo=15", "--action-v2", "-1", "0",
           "--action-v2-duration", "2", "--out", str(out)])
     metadata = json.loads((out / "metrics.json").read_text())
     assert metadata["input_override_durations"] == {"V1": None, "V2": 2.0}
@@ -92,7 +92,7 @@ def test_two_second_v2_braking_releases_input_and_continues_to_obstacle(tmp_path
 def test_zero_duration_uses_zero_input_immediately(tmp_path, monkeypatch, vehicle):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "mpl"))
     out = tmp_path / "run"
-    main(["simulate", "--set", "T_demo=0.02", f"--action-{vehicle}", "-1", "0",
+    main(["simulate", "--set", "randomization.enabled=false", "--set", "T_demo=0.02", f"--action-{vehicle}", "-1", "0",
           f"--action-{vehicle}-duration", "0", "--out", str(out)])
     with np.load(out / "trajectory.npz", allow_pickle=False) as z:
         assert np.all(z["inputs"] == 0)
@@ -107,7 +107,7 @@ def test_zero_duration_uses_zero_input_immediately(tmp_path, monkeypatch, vehicl
 def test_invalid_duration_is_rejected_before_output(tmp_path, options):
     out = tmp_path / "run"
     with pytest.raises(SystemExit) as error:
-        main(["simulate", *options, "--out", str(out)])
+        main(["simulate", "--set", "randomization.enabled=false", *options, "--out", str(out)])
     assert error.value.code == 2
     assert not out.exists()
 
@@ -116,7 +116,7 @@ def test_invalid_duration_is_rejected_before_output(tmp_path, options):
 def test_tracking_cli_saves_references_metrics_and_comparison_plots(tmp_path, monkeypatch):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "mpl"))
     out = tmp_path / "tracking"
-    main(["simulate", "--demo", "combined", "--set", "T_demo=0.2",
+    main(["simulate", "--set", "randomization.enabled=false", "--demo", "combined", "--set", "T_demo=0.2",
           "--set", "tracking.speed_kp=1.5", "--gif", "--out", str(out)])
     metadata = json.loads((out / "metrics.json").read_text())
     assert metadata["tracking_parameters"]["speed_kp"] == 1.5

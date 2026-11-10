@@ -56,6 +56,8 @@ def main(argv=None):
                 raise ValueError("The v3 scene uses --config/--set. For external data use --scenario kit.")
             scene, tracking_config, planning_config, rolling_config = configure_replanning(args.set, args.config)
             env = V3Env(scene)
+            scene = env.scene
+            print(f"Initial-condition seed: {env.randomization_seed if env.randomization_seed is not None else 'disabled'}")
             if args.command == "simulate":
                 if args.plan or args.replan:
                     if any(getattr(args, name) is not None for name in
@@ -124,7 +126,10 @@ def main(argv=None):
             from .planning import SelectedReferences, plan_once, save_plan
             from .planning_viz import render_candidates
             plan = plan_once(scene, tracking_config, planning_config, env.get_state())
-            save_plan(plan, args.out)
+            save_plan(plan, args.out, initialization={
+                "seed": env.randomization_seed, "baseline_config": env.base_scene.to_dict(),
+                "parameters": scene.to_dict(), "initial_state": env.get_state().to_dict(),
+            })
             os.environ.setdefault("MPLCONFIGDIR", str(args.out.resolve() / ".mplconfig"))
             render_candidates(scene, plan, args.out)
             if plan.selected is None:
@@ -181,6 +186,7 @@ def _simulate_v3(args, env, references, plan=None, replanner=None):
         "schema_version": 2, "scenario": "v3", "token": "v3_two_controlled",
         "config_file": str((args.config or DEFAULT_CONFIG).resolve()),
         "parameters": env.scene.to_dict(), "metrics": result.metrics,
+        "initialization": {"seed": env.randomization_seed, "baseline_config": env.base_scene.to_dict()},
         "initial_state": result.initial_state.to_dict(), "final_state": result.final_state.to_dict(),
         "events": result.events, "mode": "two controlled vehicles; no planner or project score",
         "input_overrides": {"V1": args.action_v1, "V2": args.action_v2},

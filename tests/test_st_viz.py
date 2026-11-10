@@ -2,16 +2,16 @@
 import numpy as np
 import pytest
 
-from coopmerge.feasibility import PAIR_IDS, check_trajectories, pair_gap
-from coopmerge.planning import plan_once
-from coopmerge.st_viz import lane_st_bands
-from coopmerge.v3_env import V3Env
-from coopmerge.v3_scene import configure_pipeline
+from coop.feasibility import PAIR_IDS, check_trajectories, pair_gap
+from coop.planning import plan_once
+from coop.st_viz import lane_st_bands
+from coop.v3_env import V3Env
+from coop.v3_scene import configure_pipeline
 
 
 @pytest.mark.parametrize("pair", [("progress", "progress"), ("yield", "progress"), ("progress", "yield")])
 def test_band_entry_matches_pair_gap_violation_and_lane_sharing(pair):
-    scene, tracking, planning = configure_pipeline()
+    scene, tracking, planning = configure_pipeline(["randomization.enabled=false"])
     world = V3Env(scene).get_state()
     plan = plan_once(scene, tracking, planning, world)
     by_sender = {message.sender: message for message in plan.messages}

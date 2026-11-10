@@ -18,7 +18,7 @@ def render_replanning(controller, rollout, out):
         fig, axes = plt.subplots(rows, 1, figsize=(12.8, height), facecolor="#F3F5F8", squeeze=False)
         axes = axes[:, 0]
         fig.subplots_adjust(left=.13, right=.97, top=.85, bottom=.11, hspace=.5)
-        fig.text(.055, .95, "COOPMERGE  /  ROLLING PLANNING", color="#65778A", fontsize=10, weight="bold")
+        fig.text(.055, .95, "COOP  /  ROLLING PLANNING", color="#65778A", fontsize=10, weight="bold")
         fig.text(.055, .90, title, color="#182534", fontsize=23, weight="bold")
         for ax in axes:
             ax.grid(axis="y", alpha=.2)

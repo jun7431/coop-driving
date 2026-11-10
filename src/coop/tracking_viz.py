@@ -18,7 +18,7 @@ def render_tracking(scene, rollout, out: Path):
 
     def canvas(title, subtitle, height):
         fig = plt.figure(figsize=(12.8, height), facecolor="#F3F5F8")
-        fig.text(.045, .965, "COOPMERGE  /  DEMO ANALYSIS", fontsize=9,
+        fig.text(.045, .965, "COOP  /  DEMO ANALYSIS", fontsize=9,
                  color=muted, weight="bold", va="top")
         fig.text(.045, .925, title, fontsize=23, color=ink, weight="bold", va="top")
         fig.text(.045, .878, subtitle, fontsize=10, color=muted, va="top")

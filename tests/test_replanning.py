@@ -6,19 +6,20 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from coopmerge.cli import main
-from coopmerge.feasibility import RuntimeSafetyMonitor, check_execution
-from coopmerge.replanning import ReplanningController
-from coopmerge.replanning_reference import ConnectedSpeedProfile, generate_current_candidates
-from coopmerge.planning import evaluation_time
-from coopmerge.tracking import SpeedProfile
-from coopmerge.v3_env import V3Env
-from coopmerge.v3_rollout import SimulationStop, run_simulation
-from coopmerge.v3_scene import DEFAULT_CONFIG, configure_all, configure_pipeline, configure_replanning
+from coop.cli import main
+from coop.feasibility import RuntimeSafetyMonitor, check_execution
+from coop.replanning import ReplanningController
+from coop.replanning_reference import ConnectedSpeedProfile, generate_current_candidates
+from coop.planning import evaluation_time
+from coop.tracking import SpeedProfile
+from coop.v3_env import V3Env
+from coop.v3_rollout import SimulationStop, run_simulation
+from coop.v3_scene import DEFAULT_CONFIG, configure_all, configure_pipeline, configure_replanning
 
 
 def make_controller(duration=3, overrides=()):
-    scene, tracking, planning, rolling = configure_replanning([f"T_demo={duration}", *overrides])
+    scene, tracking, planning, rolling = configure_replanning([
+        "randomization.enabled=false", f"T_demo={duration}", *overrides])
     return V3Env(scene), ReplanningController(scene, tracking, planning, rolling)
 
 
@@ -234,7 +235,8 @@ def test_candidate_list_order_does_not_change_replanning_motion():
 def test_cli_replan_records_history_active_paths_and_gif(tmp_path, monkeypatch):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
     out = tmp_path/"rolling"
-    main(["simulate", "--replan", "--set", "T_demo=1.1", "--gif", "--out", str(out)])
+    main(["simulate", "--set", "randomization.enabled=false", "--replan",
+          "--set", "T_demo=1.1", "--gif", "--out", str(out)])
     data = json.loads((out/"metrics.json").read_text())
     history = json.loads((out/"replanning_history.json").read_text())["history"]
     assert [entry["global_time"] for entry in history] == [0, 1]
@@ -258,7 +260,8 @@ def test_initial_infeasible_cli_saves_failure_without_applying_any_input(tmp_pat
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path/"mpl"))
     monkeypatch.setattr(V3Env, "step", lambda *args: pytest.fail("must not step an infeasible replan"))
     out = tmp_path/"failed"
-    main(["simulate", "--replan", "--set", "planning.min_gap=10000", "--gif", "--out", str(out)])
+    main(["simulate", "--set", "randomization.enabled=false", "--replan",
+          "--set", "planning.min_gap=10000", "--gif", "--out", str(out)])
     data = json.loads((out/"metrics.json").read_text())
     assert data["planning_status"] == "FAILED" and not data["execution_performed"]
     assert data["metrics"]["length"] == 0
@@ -274,7 +277,8 @@ def test_initial_infeasible_cli_saves_failure_without_applying_any_input(tmp_pat
                                         "replanning.horizon=15.005", "replanning.connection_time=0"])
 def test_invalid_replanning_config_rejected_before_outputs(tmp_path, assignment):
     with pytest.raises(SystemExit) as error:
-        main(["simulate", "--replan", "--set", assignment, "--out", str(tmp_path/"run")])
+        main(["simulate", "--set", "randomization.enabled=false", "--replan",
+              "--set", assignment, "--out", str(tmp_path/"run")])
     assert error.value.code == 2
     assert not (tmp_path/"run").exists()
 
@@ -282,5 +286,7 @@ def test_invalid_replanning_config_rejected_before_outputs(tmp_path, assignment)
 def test_legacy_config_and_public_configuration_apis_stay_compatible(tmp_path):
     path = tmp_path/"old.toml"
     path.write_text(DEFAULT_CONFIG.read_text().split("[tracking]")[0])
-    assert configure_replanning(config_path=path)[3] == configure_replanning()[3]
-    assert len(configure_all()) == 2 and len(configure_pipeline()) == 3
+    expected = configure_replanning(["randomization.enabled=false"])[3]
+    assert configure_replanning(["randomization.enabled=false"], config_path=path)[3] == expected
+    assert len(configure_all(["randomization.enabled=false"])) == 2
+    assert len(configure_pipeline(["randomization.enabled=false"])) == 3

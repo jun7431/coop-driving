@@ -194,7 +194,7 @@ def decision_table(plan):
     return "\n".join(lines)
 
 
-def save_plan(plan, out: Path, selection_time_s=0.0, print_table=True):
+def save_plan(plan, out: Path, selection_time_s=0.0, print_table=True, initialization=None):
     out.mkdir(parents=True, exist_ok=True)
     metadata = {"status": plan.status, "selected": plan.selected, "selection_time_s": selection_time_s,
                 "parameters": plan.config.to_dict(), "communication_delay_s": 0.0,
@@ -212,6 +212,8 @@ def save_plan(plan, out: Path, selection_time_s=0.0, print_table=True):
                 "messages": [{"sender": m.sender, "sent_at_s": m.sent_at_s, "received_at_s": m.received_at_s,
                               "candidates": [c.describe() for c in m.candidates]} for m in plan.messages],
                 "combinations": plan.rows}
+    if initialization is not None:
+        metadata["initialization"] = initialization
     (out/"selection.json").write_text(json.dumps(metadata, indent=2, allow_nan=False)+"\n", encoding="utf-8")
     (out/"decision_table.md").write_text(decision_table(plan)+"\n", encoding="utf-8")
     columns = ("v1_id", "v2_id", "v1_cost", "v2_cost", "combined_cost", "feasible", "first_violation_time", "selected")

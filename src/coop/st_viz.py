@@ -83,7 +83,7 @@ def render_st(rollout, config, out: Path, history=None):
         fig, axes = plt.subplots(lanes, 1, figsize=(12, 3.0 * lanes + 1.6), sharex=True, sharey=True,
                                  facecolor="#F3F5F8")
         fig.subplots_adjust(left=.08, right=.97, top=.86, bottom=.08, hspace=.18)
-        fig.text(.06, .955, "COOPMERGE  /  S-T BY LANE", color=muted, fontsize=10, weight="bold")
+        fig.text(.06, .955, "COOP  /  S-T BY LANE", color=muted, fontsize=10, weight="bold")
         fig.text(.06, .915, "Executed motion and required gaps", color=ink, fontsize=20, weight="bold")
         fig.text(.06, .885, f"Band = leader rear - ({config.min_gap:g} m + {config.time_headway:g} s x follower speed). "
                  "Solid: executed body extent; dashed: active reference center.", color=muted, fontsize=9)

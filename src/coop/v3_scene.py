@@ -5,13 +5,38 @@ vehicle logs or trajectories. The optional tracking section configures a demo.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 import math
 from pathlib import Path
 import tomllib
 
+import numpy as np
+
 
 DEFAULT_CONFIG = Path(__file__).with_name("configs") / "v3.toml"
+
+
+@dataclass(frozen=True)
+class RandomizationConfig:
+    enabled: bool
+    seed: int | str
+    v1_speed_range: float
+    v2_speed_range: float
+    v1_position_range: float
+    v2_position_range: float
+    accident_distance_range: float
+
+    def __post_init__(self):
+        if type(self.enabled) is not bool:
+            raise ValueError("randomization.enabled must be true or false")
+        if self.seed != "random" and (type(self.seed) is not int or self.seed < 0):
+            raise ValueError('randomization.seed must be "random" or a nonnegative integer')
+        for field in fields(self):
+            if field.name in ("enabled", "seed"):
+                continue
+            value = getattr(self, field.name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"randomization.{field.name} must be finite and nonnegative")
 
 
 @dataclass(frozen=True)
@@ -41,9 +66,12 @@ class SceneConfig:
     offroad_tol_px: int
     terminate_on_collision: bool
     terminate_on_offroad: bool
+    randomization: RandomizationConfig
 
     def __post_init__(self):
         for field in fields(self):
+            if field.name == "randomization":
+                continue
             value = getattr(self, field.name)
             if field.type == "bool":
                 if type(value) is not bool:
@@ -89,6 +117,26 @@ class SceneConfig:
 
     def to_dict(self):
         return asdict(self)
+
+
+def sample_scene(scene: SceneConfig) -> tuple[SceneConfig, int | None]:
+    """Draw initial conditions once; keep independent position offsets and valid speeds."""
+    config = scene.randomization
+    if not config.enabled:
+        return scene, None
+    seed = np.random.SeedSequence().entropy if config.seed == "random" else config.seed
+    rng = np.random.default_rng(seed)
+
+    def speed(base, span):
+        # Truncate the offset interval, not the sampled value (no mass at the cap).
+        return base + rng.uniform(max(-span, -base), min(span, scene.v_max - base))
+
+    v1 = speed(scene.v1, config.v1_speed_range)
+    v2 = speed(scene.v2, config.v2_speed_range)
+    s1 = scene.s1 + rng.uniform(-config.v1_position_range, config.v1_position_range)
+    s2 = scene.s2 + rng.uniform(-config.v2_position_range, config.v2_position_range)
+    distance = scene.D_acc + rng.uniform(-config.accident_distance_range, config.accident_distance_range)
+    return replace(scene, v1=v1, v2=v2, s1=s1, D_2=s1 - s2, D_acc=distance), seed
 
 
 @dataclass(frozen=True)
@@ -149,16 +197,17 @@ def configure_replanning(overrides=(), config_path: Path | str | None = None):
     with DEFAULT_CONFIG.open("rb") as stream:
         defaults = tomllib.load(stream)
     sections = {}
-    for name in ("tracking", "planning", "replanning"):
+    for name in ("tracking", "planning", "replanning", "randomization"):
         provided = values.pop(name, {})
         if not isinstance(provided, dict):
             raise ValueError(f"{name} must be a TOML table")
         sections[name] = defaults[name] | provided
-    known = {field.name for field in fields(SceneConfig)}
+    known = {field.name for field in fields(SceneConfig)} - {"randomization"}
     unknown, missing = values.keys() - known, known - values.keys()
     if unknown or missing:
         raise ValueError(f"Invalid config {path}: unknown keys={sorted(unknown)}, missing keys={sorted(missing)}")
-    for name, cls in (("tracking", TrackingConfig), ("planning", PlanningConfig), ("replanning", ReplanningConfig)):
+    for name, cls in (("tracking", TrackingConfig), ("planning", PlanningConfig),
+                      ("replanning", ReplanningConfig), ("randomization", RandomizationConfig)):
         unknown = sections[name].keys() - {field.name for field in fields(cls)}
         if unknown:
             raise ValueError(f"Unknown {name} keys: {sorted(unknown)}")
@@ -181,7 +230,8 @@ def configure_replanning(overrides=(), config_path: Path | str | None = None):
             target[key] = tomllib.loads(f"value = {raw}")["value"]
         except (tomllib.TOMLDecodeError, KeyError) as error:
             raise ValueError(f"Invalid TOML value for {name}: {raw!r}") from error
-    return (SceneConfig(**values), TrackingConfig(**sections["tracking"]),
+    return (SceneConfig(**values, randomization=RandomizationConfig(**sections["randomization"])),
+            TrackingConfig(**sections["tracking"]),
             PlanningConfig(**sections["planning"]), ReplanningConfig(**sections["replanning"]))
 
 

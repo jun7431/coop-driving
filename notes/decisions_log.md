@@ -130,3 +130,13 @@
 | current lane 경계: p_y > W/2이면 1차로, p_y < −W/2이면 3차로, 그 외 2차로. 경계값은 2차로 쪽(scenario.tex 3절 "p_y > W/2" 문구에 맞추고 3차로에도 대칭 적용) | `scene.py:current_lane` | AI-provisional: 3차로 쪽 경계 처리 | 반영 필요 여부 팀 확인 |
 | 차량 모델은 float64로 계산(기존 Kit 호환 float32 아님) | `vehicle.py:step_vehicle` | AI-provisional: docs에 정밀도 규정 없음 | 해당 없음 |
 | 접촉 판정은 닫힌 사각형(경계에서 닿음 = 접촉, docs의 ≤) | `scene.py:boxes_touch` | docs 그대로 | 해당 없음 |
+
+## docs 기반 QP 스택 구현 — 2단계: FCP QP (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 후보 C는 QP를 풀지 않고 a=0으로 직접 생성(fcp.tex 3절 "can be generated directly"의 선택지 사용). 비용이 해석적으로 정확함 | `planners/fcp.py:FcpPlanner.plan_one` | docs 허용 범위 내 선택 | 해당 없음 |
+| J_opt는 solver 목적값이 아니라 solver의 a, s로 동역학을 다시 적분해 numpy로 계산. 같은 궤적으로 제약 재검증(Q1)과 비용 계산 | `planners/fcp.py:objective/violation`, `planners/common.py:integrate/accept` | AI-provisional: 재검증과 비용을 같은 궤적에서 계산 | 해당 없음 |
+| solver가 해를 돌려주지 않거나(infeasible 등) 상태 규칙(Q1)을 통과하지 못하면 후보 탈락, 이유 기록 | `planners/common.py:accept` | team(Q1) | 반영 필요(팀) |
+| A, D QP는 cvxpy Parameter로 한 번만 만들고 초기 상태만 바꿔 다시 풂(동작 동일, 계산 시간 단축: 후보당 약 2 ms) | `planners/fcp.py:FcpPlanner._build` | AI-provisional: 구현 방식 | 해당 없음 |
+| FCP 궤적의 p_y는 측정 p_y와 무관하게 현재 차로 중심(fcp.tex 그대로). v_y, a_y는 0 | `planners/fcp.py` | docs 그대로 | 해당 없음 |

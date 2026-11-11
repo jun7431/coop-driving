@@ -88,7 +88,7 @@ $v_y^{\max}$ & $1.5\,\mathrm{m/s}$ & LC & A $3.6\,\mathrm{m}$ change in $5\,\mat
 $\epsilon_y;\ d_1$ & $0.1\,\mathrm{m};\ 0.8\,\mathrm{m}$ & LC & Controller error $9.2\,\mathrm{cm}$; $d_1=(W_{\mathrm{lane}}-W_E)/2$ keeps the body in the lane. \\
 $m_y;\ d_2$ & $0.5\,\mathrm{m};\ 2.5\,\mathrm{m}$ & Sel.; LC & $d_2=(W_E+W_S)/2+m_y$. $m_y$: above the $0.22\,\mathrm{m}$ error of \texttt{controller.tex}, below $W_{\mathrm{lane}}-W_E$. \\
 $m_x,\ d_x^{\mathrm{margin}};\ d_{\mathrm{safe}}$ & $10\,\mathrm{m};\ 15\,\mathrm{m}$ & Sel., LC; LK & $d_{\mathrm{safe}}=(L_E+L_S)/2+10\,\mathrm{m}$; \texttt{scenario.tex} assumes $d_{\mathrm{safe}}\le15\,\mathrm{m}$. Not a time gap. \\
-$w_p,\ w_l,\ r_a,\ r_s,\ T_{\mathrm{term}}$ & TODO(team) & all planners & Cost terms, not physical quantities: not set here. \\
+$w_p,\ w_l,\ r_a,\ r_s,\ T_{\mathrm{term}}$ & Tuning prameters & all planners & Cost terms, not physical quantities: not set here. \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -96,6 +96,5 @@ $w_p,\ w_l,\ r_a,\ r_s,\ T_{\mathrm{term}}$ & TODO(team) & all planners & Cost t
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt,parsep=0pt]
 \item Step~3: confirm in the planner documents. It resets the tracking error at every cycle (\texttt{controller.tex}, Sec.~4), and a measured state outside a bound at $k=0$ removes that candidate for the cycle (\texttt{scenario.tex}, open items).
 \item Two values are unlike a real car: $a_x^{\max}$ is symmetric, but a car accelerates at only about $1$--$2\,\mathrm{m/s^2}$ at $30$--$40\,\mathrm{m/s}$; the longitudinal margins are fixed, but a real gap grows with speed (ISO~15622 time gap $\ge0.8\,\mathrm{s}$: $28\,\mathrm{m}$ at $35\,\mathrm{m/s}$).
-\item Still missing: cost weights and $T_{\mathrm{term}}$; tie-breaking (\texttt{cooperative\_decision\_making.tex}, Sec.~3); config keys.
 \end{itemize}
 \end{document}

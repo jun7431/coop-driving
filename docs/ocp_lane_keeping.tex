@@ -1,0 +1,97 @@
+% !TEX program = xelatex
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=17mm,top=13mm,bottom=13mm]{geometry}
+\usepackage{amsmath,amssymb,mathtools,bm,booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{7pt}{4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2pt}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+\setlength{\arraycolsep}{3pt}
+\renewcommand{\arraystretch}{1.14}
+\pagestyle{plain}
+\newcommand{\vxst}{v_x^{\mathrm{steady}}}
+\newcommand{\pxobs}{p_x^{\mathrm{obs}}}
+\newcommand{\vxobs}{v_x^{\mathrm{obs}}}
+\newcommand{\dsafe}{d_{\mathrm{safe}}}
+\newcommand{\abrake}{a_x^{\mathrm{brake}}}
+\begin{document}
+\begin{center}
+{\Large\bfseries OCP -- Lane Keeping Trajectory Optimization}\\[3pt]
+{\normalsize Convex QCQP / SOCP Formulation}
+\end{center}
+\vspace{1pt}
+
+\section*{1. Problem Setting and Assumptions}
+\begin{itemize}[leftmargin=1.5em,topsep=1pt,itemsep=1pt]
+\item Longitudinal state $\bm x_k=[p_{x,k},v_{x,k}]^{\mathsf T}$, control $a_{x,k}$, and per-step slack $s_k$ are used.
+\item Set $h=0.1\,\mathrm{s}$ and $N=50$. Assume $0\le v_{x,0}\le\vxst$ and a known initial state $(p_{x,0},v_{x,0})$.
+\item The leading obstacle maintains constant velocity: $a_x^{\mathrm{obs}}=0$, $\vxobs\ge 0$, with known initial position and speed.
+\item The lateral reference is fixed at $p_{y,k}=p_y^{\mathrm{cen}}$ and tracked by a lower-level controller.
+\end{itemize}
+
+\textbf{Obstacle prediction (given):}
+\begin{equation}
+v_{x,k}^{\mathrm{obs}}=\vxobs,\qquad p_{x,k}^{\mathrm{obs}}=p_{x,0}^{\mathrm{obs}}+kh\vxobs,\qquad k=0,\ldots,N.
+\end{equation}
+
+\textbf{Fixed parameters.}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Symbol & Meaning \\ \midrule
+$\vxst,\ T_{\mathrm{term}}$ & Steady-speed upper bound; terminal-speed reward time coefficient \\
+$\dsafe,\ p_y^{\mathrm{cen}},\ p_y^{\mathrm{des}}$ & Minimum longitudinal gap (vehicle lengths and margin included); current/preferred lane centers \\
+$a_x^{\max},\ a_x^{\mathrm{soft}}$ & Hard acceleration/braking magnitude limit; soft comfort limit \\
+$\Delta a_x$ & Positive update step parameter for terminal safety;\\
+$w_p,\ r_a,\ r_s>0;\ w_l\ge0$ & Progress reward, acceleration penalty, slack penalty, lane preference weights \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section*{2. Convex QCQP Formulation}
+\textbf{Decision variables:} $\bm a_x=[a_{x,0},\ldots,a_{x,N-1}]^{\mathsf T}$,
+$\bm s=[s_0,\ldots,s_{N-1}]^{\mathsf T}$, $u_N\ge 0$.
+
+\begin{equation}
+\boxed{\begin{aligned}
+\underset{\bm a_x,\bm s,u_N}{\operatorname{minimize}}\quad
+&-w_p\big[(p_{x,N}-p_{x,0})+T_{\mathrm{term}}v_{x,N}\big]
+ +\sum_{k=0}^{N-1}\big(r_a a_{x,k}^2+r_s s_k^2\big)\\[4pt]
+\text{subject to}\quad
+&p_{x,k+1}=p_{x,k}+hv_{x,k}+\tfrac12h^2a_{x,k}, && k=0,\ldots,N-1,\\
+&v_{x,k+1}=v_{x,k}+ha_{x,k}, && k=0,\ldots,N-1,\\
+&0\le v_{x,k}\le \vxst, &&k=0,\ldots,N,\\
+&-a_x^{\max}\le a_{x,k}\le a_x^{\max}, &&k=0,\ldots,N-1,\\
+&-a_x^{\mathrm{soft}}-s_k\le a_{x,k}\le a_x^{\mathrm{soft}}+s_k, &&k=0,\ldots,N-1,\\
+&s_k\ge 0, &&k=0,\ldots,N-1,\\
+&p_{x,k}^{\mathrm{obs}}-p_{x,k}\ge\dsafe, &&k=0,\ldots,N-1,\\
+&u_N\ge v_{x,N}-\vxobs,\qquad u_N\ge0,\\
+&u_N^2\le 2\abrake(p_{x,N}^{\mathrm{obs}}-p_{x,N}-\dsafe),\\
+&p_{x,0}=\hat p_{x,0},\qquad v_{x,0}=\hat v_{x,0}.
+\end{aligned}}
+\end{equation}
+
+\section*{3. Braking Parameter Update}
+\begin{equation}
+a_x^{\mathrm{brake},(j)}=\min\!\left(a_x^{\mathrm{soft}}+j\Delta a_x,\ a_x^{\max}\right),\qquad
+j=0,1,\ldots
+\end{equation}
+If infeasible, increase $j$ and re-solve the problem. Discard the candidate if infeasibility remains at $\abrake=a_x^{\max}$.
+
+\section*{4. Candidate Selection Cost}
+Here $J_{\mathrm{LK}}^{\mathrm{opt}}$ is the optimal objective value from Section 2.
+\begin{align}
+C_{\mathrm{lane},\mathrm{LK}}
+&=|p_y^{\mathrm{des}}-p_{y,N}^{\mathrm{LK}}|
+=|p_y^{\mathrm{des}}-p_y^{\mathrm{cen}}|,\\
+J_{\mathrm{LK}}^{\mathrm{total}}
+&=J_{\mathrm{LK}}^{\mathrm{opt}}+w_l C_{\mathrm{lane},\mathrm{LK}}.
+\end{align}
+
+\end{document}

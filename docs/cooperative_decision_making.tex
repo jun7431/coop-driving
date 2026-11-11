@@ -1,0 +1,98 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=19mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\newcommand{\Fset}{\mathcal F}
+\newcommand{\Iset}{\mathcal I}
+\begin{document}
+\begin{center}
+{\Large\bfseries V2V Cooperative Trajectory Selection}
+\end{center}
+\vspace{-5mm}
+
+\section*{1. Planning Modes and Candidate Information}
+Each vehicle $v\in\{E,O\}$ independently plans its trajectories and verifies their
+\emph{individual feasibility} before V2V information sharing. The available modes are
+\[
+\begin{array}{lll}
+\text{FCP (Free-Cruise Planning):} & \Iset_v=\{A,C,D\},
+& \text{accelerate / constant / decelerate},\\
+\text{OAP (Obstacle-Aware Planning):} & \Iset_v=\{L,R,K\},
+& \text{left change / right change / keep}.
+\end{array}
+\]
+The shared input from each vehicle is its set of \textbf{feasible candidate trajectories and costs}:
+\[
+\mathcal T_v=\{T_v^i:i\in\Iset_v\},\qquad
+\mathcal J_v=\{J_v^i:i\in\Iset_v\},\qquad v\in\{E,O\}.
+\]
+$T_v^i=\{(p_{x,k}^{v,i},p_{y,k}^{v,i})\}_{k=0}^N$ is a predicted trajectory;
+$J_v^i$ is its finalized candidate cost (optimization cost plus applicable selection terms).
+All shared candidates have already passed their own vehicle's feasibility check.
+
+The high-level planner selects OAP if a \emph{non-communicating vehicle} is ahead;
+otherwise it selects FCP. Cooperative selection supports FCP--FCP and FCP--OAP
+(in either vehicle order).
+% TODO: OAP--OAP.
+
+\textbf{Assumptions:} complete V2V sharing of $\mathcal T_v,\mathcal J_v$; zero
+communication delay and state-estimation error; equal cost scales; identical
+decision rules and common-time-aligned trajectories (planning itself is decentralized).
+\[
+N=50,\qquad h=T_{\mathrm{plan}}=0.1\,\mathrm{s},\qquad
+T_{\mathrm{horizon}}=Nh=5\,\mathrm{s}.
+\]
+
+\section*{2. Pairwise Collision Feasibility}
+For each $(i,j)\in\Iset_E\times\Iset_O$ ($3\times3=9$ combinations),
+use axis-aligned rectangles with fixed safety margins $m_x,m_y\ge0$:
+\[
+d_x=\frac{L_E+L_O}{2}+m_x,\qquad
+ d_y=\frac{W_E+W_O}{2}+m_y.
+\]
+\[
+C_{ij}(k)=
+\begin{cases}
+1,& |p_{x,k}^{E,i}-p_{x,k}^{O,j}|\le d_x\ \land\
+    |p_{y,k}^{E,i}-p_{y,k}^{O,j}|\le d_y,\\
+0,& \text{otherwise},
+\end{cases}
+\]
+\[
+F_{ij}=
+\begin{cases}
+1,& C_{ij}(k)=0,\quad \forall k=0,\ldots,N,\\
+0,& \text{otherwise},
+\end{cases}
+\qquad
+\Fset=\{(i,j)\in\Iset_E\times\Iset_O:F_{ij}=1\}.
+\]
+
+\section*{3. Cooperative Joint Decision}
+When $\Fset\ne\varnothing$, both vehicles independently compute
+\[
+J_{ij}^{\mathrm{joint}}=J_E^i+J_O^j,\qquad
+\mathcal M=\underset{(i,j)\in\Fset}{\operatorname*{arg\,min}}\;J_{ij}^{\mathrm{joint}}.
+\]
+If $|\mathcal M|=1$, both vehicles select its unique element $(i^*,j^*)$.
+If $|\mathcal M|>1$, the tie-breaking rule remains \textbf{TODO}.
+% TODO: Specify a deterministic tie-breaking rule shared by both vehicles.
+The vehicles execute the first $T_{\mathrm{plan}}$ of their selected trajectories
+before replanning.
+\paragraph{Fallback Mode.}
+If $\Fset=\varnothing$, both vehicles enter Fallback Mode.
+Each vehicle independently performs maximum longitudinal
+deceleration while tracking its current lane center:
+\[
+p_{y,k}^{ref}=p_y^{cen},
+\qquad
+v_{x,k}^{ref}=
+\max(v_{x,0}-kh a_x^{max},0).
+\]
+\end{document}

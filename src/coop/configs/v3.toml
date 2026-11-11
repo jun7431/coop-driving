@@ -54,6 +54,7 @@ d_1 = 0.8                # PROVISIONAL
 d_2 = 2.5                # PROVISIONAL
 d_x_margin = 10.0        # PROVISIONAL
 d_safe = 15.0            # PROVISIONAL
+time_budget = 0.05       # system_overview.tex: planning + selection deadline per cycle [s]
 
 [selection]              # cooperative_decision_making.tex
 m_x = 10.0               # PROVISIONAL

@@ -98,7 +98,8 @@ def main(argv=None):
     print(f"Initial-condition seed: {result.seed if result.seed is not None else 'disabled'}")
     contacts = {k: v for k, v in info["first_contact"].items() if v is not None}
     print(f"Contact: {contacts or 'none'} | Fallback: {info['fallback_time']} | "
-          f"selected pairs: {info['selected_pair_counts']}")
+          f"selected pairs: {info['selected_pair_counts']} | "
+          f"deadline missed cycles: {info['deadline_missed_cycles']['any']}")
 
 
 def _kit(args, parser):

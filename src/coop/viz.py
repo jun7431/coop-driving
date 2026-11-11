@@ -3,6 +3,7 @@
 scene.png      driven paths of E and O on the three-lane road (lateral axis exaggerated)
 states.png     p_y, v and the commands (a, kappa) of E and O over time
 decisions.png  per-cycle mode and selected candidate of E and O, Fallback and ties
+compute_time.png per-cycle planning + selection time of E and O against the time budget
 episode.gif    top view following E, with the trajectory each vehicle tracks (optional)
 candidates.gif same view with every feasible candidate per cycle, selected pair highlighted (optional)
 """
@@ -159,8 +160,12 @@ def render_decisions(out: Path):
         fig, axes = plt.subplots(2, 1, figsize=(10, 4.6), sharex=True)
         for ax, (i, name) in zip(axes, enumerate(("E", "O"))):
             _fallback_spans(ax, cycles, h)
-            labels = [c["decision"]["pair"][i] if "decision" in c and c["decision"]["pair"] else None
-                      for c in cycles]
+            # A cycle that kept the previous pair still drives that pair.
+            labels, previous = [], None
+            for c in cycles:
+                pair = _applied_pair(c)
+                previous = previous if c.get("kept_previous") else (pair[i] if pair else None)
+                labels.append(previous)
             modes = [c.get("modes", {}).get(name) for c in cycles]
             k = 0
             while k < len(cycles):
@@ -184,6 +189,56 @@ def render_decisions(out: Path):
         axes[-1].set_xlabel("t [s]")
         fig.tight_layout()
         fig.savefig(Path(out) / "decisions.png", dpi=150)
+        plt.close(fig)
+
+
+def render_compute_time(out: Path):
+    """Per-cycle computation time of E and O (own planning + selection) against the budget."""
+    steps, cycles, metrics = load(out)
+    planner = metrics["config"]["planner"]
+    h, budget_ms = planner["h"], planner["time_budget"] * 1e3
+    import matplotlib.pyplot as plt
+
+    t = np.array([c["t"] for c in cycles])
+    with _style():
+        fig, ax = plt.subplots(figsize=(10, 3.4))
+        _fallback_spans(ax, cycles, h)
+        ax.axhline(budget_ms, color=MUTED, linewidth=1.2, linestyle=(0, (6, 4)), zorder=1)
+        ax.annotate(f"budget {budget_ms:g} ms", (0.0, budget_ms), xycoords=("axes fraction", "data"),
+                    xytext=(4, 4), textcoords="offset points", color=MUTED, fontsize=8)
+        peak = budget_ms
+        edges = np.r_[t, t[-1] + h]
+        for name, label_offset in (("E", 6), ("O", -6)):
+            # Cycles without planning (Fallback) have no computation time: gaps in the line.
+            ms = np.array([c["compute_time"][name] * 1e3 if "compute_time" in c else np.nan
+                           for c in cycles])
+            missed = np.array([c.get("deadline_missed", {}).get(name, False) for c in cycles])
+            # One value per cycle, held over [t_m, t_m + h).
+            ax.stairs(ms, edges, baseline=None, color=COLORS[name], linewidth=2.0, zorder=3,
+                      label=name)
+            if missed.any():
+                ax.plot(t[missed] + h / 2, ms[missed], "o", color=COLORS[name], markersize=8,
+                        markeredgecolor=SURFACE, markeredgewidth=2, zorder=4)
+            valid = np.flatnonzero(~np.isnan(ms))
+            if valid.size:
+                peak = max(peak, np.nanmax(ms))
+                ax.annotate(name, (edges[valid[-1] + 1], ms[valid[-1]]), xytext=(6, label_offset),
+                            textcoords="offset points", va="center", color=INK, fontsize=9)
+        ax.plot([], [], "o", color=MUTED, markersize=8, markeredgecolor=SURFACE,
+                markeredgewidth=2, label="deadline missed")
+        ax.set_ylim(0.0, peak * 1.15)
+        ax.set_xlim(t[0], edges[-1])
+        ax.set_xlabel("t [s]")
+        ax.set_ylabel("computation time [ms]")
+        info = metrics["summary"]
+        worst = {n: v for n, v in info["max_compute_time_s"].items() if v is not None}
+        worst_text = ", ".join(f"{n} {v * 1e3:.1f} ms" for n, v in worst.items()) or "none"
+        ax.set_title(f"Planning + selection time per cycle  (max: {worst_text}; "
+                     f"deadline missed: {info['deadline_missed_cycles']['any']} cycles; shaded: Fallback)",
+                     loc="left", color=INK, fontsize=11)
+        ax.legend(loc="upper right", ncols=3)
+        fig.tight_layout()
+        fig.savefig(Path(out) / "compute_time.png", dpi=150)
         plt.close(fig)
 
 
@@ -218,9 +273,21 @@ def _animate(out: Path, name: str, draw, fps: int, top: float = 0.86):
                    duration=round(1000 / fps), loop=0)
 
 
+def _applied_pair(cycle):
+    """The pair selected in this cycle, or None if none was applied (Fallback or a missed
+    deadline, where the computed decision is discarded)."""
+    if cycle["fallback"] or cycle.get("kept_previous"):
+        return None
+    return cycle.get("decision", {}).get("pair")
+
+
 def _status(cycle):
-    pair = cycle.get("decision", {}).get("pair")
-    return "Fallback" if cycle["fallback"] else f"E {pair[0]}  O {pair[1]}"
+    if cycle["fallback"]:
+        return "Fallback"
+    if cycle.get("kept_previous"):
+        return "deadline missed: previous pair kept"
+    pair = _applied_pair(cycle)
+    return f"E {pair[0]}  O {pair[1]}"
 
 
 def render_gif(out: Path, fps: int = 10):
@@ -251,7 +318,7 @@ def render_candidates_gif(out: Path, fps: int = 10):
         ax.plot(s_path, np.full_like(s_path, s_y), color=COLORS["S"], linewidth=2.4, alpha=0.6,
                 linestyle=(0, (2, 2)), zorder=2)
         ax.plot(s_path[-1], s_y, "|", color=COLORS["S"], markersize=10, markeredgewidth=2, zorder=3)
-        pair = cycle.get("decision", {}).get("pair") or (None, None)
+        pair = _applied_pair(cycle) or (None, None)
         costs = []
         for j, name in enumerate(("E", "O")):
             cands = cycle.get("candidates", {}).get(name, [])
@@ -272,11 +339,12 @@ def render_candidates_gif(out: Path, fps: int = 10):
                             weight="bold" if chosen else "normal")
             if entries:
                 costs.append(f"{name}: " + "  ".join(entries))
-        if "candidates" not in cycle:
+        if _applied_pair(cycle) is None:
             for j, name in enumerate(("E", "O")):
                 ax.plot(*steps["planned"][k, j].T, color=COLORS[name], linewidth=1.5,
                         linestyle=":", zorder=2)
-            costs.append("Fallback reference (dotted)")
+            costs.append("kept previous trajectory (dotted)" if cycle.get("kept_previous")
+                         else "Fallback reference (dotted)")
         ax.set_title(f"t = {cycle['t']:5.1f} s    {_status(cycle)}    "
                      f"(solid: selected, dashed: other feasible, grey: S predicted)\n{'    '.join(costs)}",
                      loc="left", color=INK, fontsize=9)
@@ -288,6 +356,7 @@ def render_all(out: Path, gif: bool = False):
     render_scene(out)
     render_states(out)
     render_decisions(out)
+    render_compute_time(out)
     if gif:
         render_gif(out)
         render_candidates_gif(out)

@@ -130,16 +130,18 @@ class PlannerConfig:
     d_2: float
     d_x_margin: float
     d_safe: float
+    time_budget: float
 
     def __post_init__(self):
         _check_types("planner", self)
-        _positive("planner", self, ("N", "h", "v_x_max", "v_x_steady", "a_x_max", "a_x_soft",
-                                    "delta_a_x", "a_x_set", "delta_v_A", "delta_v_D",
+        _positive("planner", self, ("N", "h", "time_budget", "v_x_max", "v_x_steady", "a_x_max",
+                                    "a_x_soft", "delta_a_x", "a_x_set", "delta_v_A", "delta_v_D",
                                     "a_y_max", "a_y_soft", "v_y_max"))
         _nonnegative("planner", self, ("eps_y", "d_1", "d_2", "d_x_margin", "d_safe"))
         _require(0 < self.k_target < self.N, "planner.k_target must satisfy 0 < k_target < N")
         _require(self.a_x_soft <= self.a_x_max, "planner.a_x_soft must not exceed planner.a_x_max")
         _require(self.a_y_soft <= self.a_y_max, "planner.a_y_soft must not exceed planner.a_y_max")
+        _require(self.time_budget <= self.h, "planner.time_budget must not exceed planner.h")
 
 
 @dataclass(frozen=True)

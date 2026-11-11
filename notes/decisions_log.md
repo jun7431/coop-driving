@@ -240,3 +240,24 @@
 | cycle별 후보 궤적 (p_x,p_y)를 steps.npz `candidates`(cycle, E/O, 슬롯, k=0..N, 2)로 저장. 슬롯 순서는 cycles.json `candidates`와 같고, 빈 슬롯·infeasible·Fallback cycle은 NaN | `simulation.py:candidate_paths` | AI-provisional: 저장 형식 | 해당 없음 |
 | 표시: feasible 후보 모두 그림, 선택 쌍은 실선, 나머지는 흐린 점선, 끝점에 라벨. 비용은 제목 둘째 줄(* 선택, x infeasible). Fallback cycle은 Fallback 참조를 점선으로 표시 | `viz.py:render_candidates_gif` | team(표시 방식) / AI-provisional(세부 배치) | 해당 없음 |
 | candidates.gif에 S 예측 경로 추가: cycle 시작 시점의 S에서 등속·p_y 고정으로 계획 horizon(k=0..N) 동안 이동한 경로를 회색 점선, 끝점은 세로 막대로 표시. 후보 점선은 실선과 겹쳐도 보이도록 실선보다 굵게(3.2 vs 1.8) | `viz.py:render_candidates_gif` | AI-provisional: 표현 방식 | 해당 없음 |
+
+## 계획 시간 budget (50 ms) — 시뮬레이션 반영 방식 (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 시뮬레이션에서 50 ms budget 초과는 실제 wall-clock 계산 시간으로 판정하고 동작에 반영. 결과의 비결정성 허용 | `simulation.py:run_simulation` | team(1-b) | 반영(`simulation.tex:29` "computation time of planner is considered", "nothing in the loop is random" 삭제; `system_overview.tex` Execution and replanning) |
+| 계산 시간은 deadline 판정에만 반영. 50 ms 이내면 새 궤적을 t_m부터 적용(계산 지연 τ는 반영하지 않음), 초과면 이전 궤적 유지 | `simulation.py:run_simulation` | team(1-a) | 해당 없음 |
+| 한 대라도 초과하면 두 차량 모두 이전 선택 궤적 유지 | `simulation.py:run_simulation` | team(2-a) | 기록으로 갈음(`system_overview.tex` "each vehicle" 문구) |
+| 연속 초과로 이전 궤적의 horizon이 끝나면 Fallback 진입 | `simulation.py:covers_next_period` | team(3-a) | 해석상 반영("no previous trajectory is available") |
+| deadline으로 들어간 Fallback도 Step 4처럼 run 끝까지 유지(재계획 없음) | `simulation.py:run_simulation` | team(4-b) | 기록으로 갈음(팀: simulation.tex에 넣지 않아도 됨) |
+| 시간은 차량별로 측정: 자기 후보 생성 시간 + 공동 선택 시간을 50 ms와 비교. 통신 시간은 0 | `simulation.py:run_simulation` | team(5-a) | 해당 없음 |
+| cycles.json에 차량별 `compute_time`, `deadline_missed`, `kept_previous`, metrics.json에 `deadline_missed_cycles`(E, O, any), `kept_previous_cycles`, `max_compute_time_s`, `fallback_cause` 기록 | `simulation.py:summary` | team(6-a) / AI-provisional(필드 이름) | 기록으로 갈음 |
+| 이전 궤적을 따를 때는 그 궤적의 원래 t₀로 추종. `simulation.tex` Step 5의 "t₀ = t_m"은 새 궤적이 선택된 cycle에 대한 문장으로 해석 | `simulation.py:run_simulation` | team(Step 5-a) | 기록으로 갈음 |
+| 새 config 키 `planner.time_budget = 0.05` [s], `run_simulation(config, clock=time.perf_counter)` 시계 인자 추가 | `config.py:PlannerConfig`, `configs/v3.toml`, `simulation.py` | team(승인) | 해당 없음 |
+| `time_budget`은 0 < time_budget ≤ h 이어야 함(주기보다 긴 budget 거부) | `config.py:PlannerConfig` | AI-provisional | 미반영 |
+| 계산 시간 = budget인 경우는 "within"으로 보아 초과 아님(초과는 > budget) | `simulation.py:run_simulation` | AI-provisional | 미반영 |
+| deadline을 넘긴 cycle의 선택 결과는 F=∅(Fallback 판정)를 포함해 모두 버림. cycles.json에는 기록하지만 `selected_pair_counts`에서는 제외 | `simulation.py:run_simulation`, `summary` | AI-provisional | 미반영 |
+| "이전 궤적이 남아 있음" 판정: 다음 추종 구간 [t_m, t_m+h] 전체가 이전 궤적의 [t₀, t₀+Nh] 안에 있어야 함. cycle 단위로 비교하므로 cycle 0의 궤적은 cycle N−1까지 유지되고, 계속 초과하면 t = Nh에서 Fallback | `simulation.py:covers_next_period` | AI-provisional | 미반영 |
+| 시각화: deadline 초과 cycle은 제목에 "deadline missed: previous pair kept", decisions.png는 이전 쌍을 이어서 표시, candidates.gif는 선택 쌍 강조 없이 추종 중인 이전 궤적을 점선으로 표시 | `viz.py:_applied_pair`, `_status` | AI-provisional: 표현 방식 | 해당 없음 |
+| 계산 시간 그래프 `compute_time.png`를 기본 출력에 추가(새 CLI 옵션 없음): cycle별 E·O 계산 시간(계획+선택, ms)을 cycle 동안 일정한 계단선으로, budget을 점선으로, deadline 초과 cycle을 점으로, Fallback 구간을 음영으로 표시. 제목에 최대 시간과 초과 cycle 수 | `viz.py:render_compute_time`, `render_all` | team(요청) / AI-provisional(표현 방식) | 해당 없음 |
+| 실제 계산 시간이 가끔 50 ms를 넘어(pytest 첫 실행에서 t=0 E 64 ms, cycle 90 O 52.7 ms 관측) `test_same_configuration_reproduces_the_run` 등 기본 실행 테스트가 간헐적으로 실패할 수 있음. 설계상 허용된 비결정성(1-b)으로 보고 테스트 수정 없이 커밋 | `tests/test_simulation_loop.py` | team | 해당 없음 |

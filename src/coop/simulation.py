@@ -80,6 +80,7 @@ class SimulationResult:
     candidates: np.ndarray     # (cycles, vehicle E/O, candidate slot, k = 0..N, (p_x, p_y)); NaN if
                                # the slot is unused, infeasible or the cycle is in Fallback. Slot order
                                # follows cycles.json "candidates".
+    fallback_cause: str | None = None  # "no_feasible_pair" or "deadline"
 
 
 def astuple_state(state: VehicleState) -> tuple:
@@ -142,7 +143,18 @@ def decision_record(d: Decision) -> dict:
             "joint_costs": {f"{i},{j}": cost for (i, j), cost in d.joint_costs.items()}}
 
 
-def run_simulation(config: Config) -> SimulationResult:
+def covers_next_period(timed: dict[str, TimedTrajectory] | None, t_m: float, P) -> bool:
+    """Team 3-a: a kept trajectory must still define the reference over [t_m, t_m + h]
+    (controller.tex: t0 <= t <= t0 + N h). Compared in whole planning periods."""
+    if timed is None:
+        return False
+    first = next(iter(timed.values())).t0
+    return round((t_m - first) / P.h) + 1 <= P.N
+
+
+def run_simulation(config: Config, clock=wallclock.perf_counter) -> SimulationResult:
+    """``clock`` returns seconds; it measures each vehicle's planning and selection time
+    against planner.time_budget (system_overview.tex, Execution and replanning)."""
     started = wallclock.perf_counter()
     scene, seed = sample_scene(config)
     config = type(config)(**{**{f: getattr(config, f) for f in config.__dataclass_fields__}, "scene": scene})
@@ -155,37 +167,59 @@ def run_simulation(config: Config) -> SimulationResult:
     log = StepLog()
     log.record_state(world, config)
     cycles, fallback_centre, fallback_time, planned, cycle_candidates = [], None, None, [], []
+    fallback_cause, timed = None, None
     for m in range(n_cycles):
         t_m = m * P.h
         states = {"E": world.E, "O": world.O}
         record = {"cycle": m, "t": t_m, "fallback": fallback_centre is not None}
+        enter_fallback = False
         if fallback_centre is None:
-            plans, selected = {}, {}
+            plans, plan_time = {}, {}
             for name in VEHICLES:
+                begin = clock()
                 mode, cands = planners.plan(name, states[name], [world.S])
+                plan_time[name] = clock() - begin
                 plans[name] = VehiclePlan(name, mode, states[name].p_x, getattr(scene, f"L_{name}"),
                                           getattr(scene, f"W_{name}"), tuple(cands))
+            begin = clock()
             decision = select_pair(plans["E"], plans["O"], config.selection)
+            select_time = clock() - begin
+            # Team 5-a: each vehicle's own planning time plus the joint selection time.
+            compute = {n: plan_time[n] + select_time for n in VEHICLES}
+            missed = {n: compute[n] > P.time_budget for n in VEHICLES}
+            # Team 2-a: if either vehicle misses the deadline, both keep the previous pair.
+            late = any(missed.values())
             record |= {"modes": {n: plans[n].mode.value for n in VEHICLES},
                        "candidates": {n: [candidate_record(c) for c in plans[n].candidates] for n in VEHICLES},
-                       "decision": decision_record(decision)}
-            if decision.fallback:
-                # Team Q8: lane centre at Fallback entry, kept until the end of the run.
+                       "decision": decision_record(decision),
+                       "compute_time": compute, "deadline_missed": missed, "kept_previous": False}
+            if late:
+                if covers_next_period(timed, t_m, P):
+                    # Team Step-5 a: the kept trajectory keeps its own t0.
+                    record["kept_previous"] = True
+                else:
+                    # Team 3-a: no previous trajectory, or its horizon has run out.
+                    enter_fallback, fallback_cause = True, "deadline"
+            elif decision.fallback:
+                enter_fallback, fallback_cause = True, "no_feasible_pair"
+            else:
+                by_label = {n: {c.label: c for c in plans[n].candidates} for n in VEHICLES}
+                timed = {n: TimedTrajectory(t_m, by_label[n][label].trajectory)
+                         for n, label in zip(VEHICLES, decision.pair)}
+            if enter_fallback:
+                # Team Q8, 4-b: lane centre at Fallback entry, kept until the end of the run.
                 fallback_centre = {n: scene.lane_center(current_lane(states[n].p_y, scene)) for n in VEHICLES}
                 fallback_time = t_m
                 record["fallback"] = True
-            else:
-                by_label = {n: {c.label: c for c in plans[n].candidates} for n in VEHICLES}
-                selected = {n: by_label[n][label].trajectory for n, label in zip(VEHICLES, decision.pair)}
         if fallback_centre is not None:
             # Team Q9: the Fallback reference is rebuilt from the measured state every cycle.
-            selected = {n: fallback_trajectory(states[n].p_x, states[n].v * math.cos(states[n].psi),
-                                               fallback_centre[n], P) for n in VEHICLES}
+            timed = {n: TimedTrajectory(t_m, fallback_trajectory(
+                states[n].p_x, states[n].v * math.cos(states[n].psi), fallback_centre[n], P))
+                for n in VEHICLES}
         cycles.append(record)
         cycle_candidates.append({n: plans[n].candidates for n in VEHICLES} if "candidates" in record
                                 else {n: () for n in VEHICLES})
-        planned.append([np.column_stack((selected[n].p_x, selected[n].p_y)) for n in VEHICLES])
-        timed = {n: TimedTrajectory(t_m, selected[n]) for n in VEHICLES}
+        planned.append([np.column_stack((timed[n].trajectory.p_x, timed[n].trajectory.p_y)) for n in VEHICLES])
         for i in range(steps_per_cycle):
             t = t_m + i * scene.dt_sim
             raw, clipped, nxt = [], [], {}
@@ -203,7 +237,7 @@ def run_simulation(config: Config) -> SimulationResult:
             log.record_state(world, config)
     return SimulationResult(config, seed, initial, log, cycles, fallback_time,
                             wallclock.perf_counter() - started, np.asarray(planned, dtype=float),
-                            candidate_paths(cycle_candidates, P.N + 1))
+                            candidate_paths(cycle_candidates, P.N + 1), fallback_cause)
 
 
 def summary(result: SimulationResult) -> dict:
@@ -214,8 +248,10 @@ def summary(result: SimulationResult) -> dict:
         hits = np.flatnonzero(mask)
         return None if hits.size == 0 else float(t[hits[0]])
 
-    pairs = [tuple(c["decision"]["pair"]) for c in result.cycles
-             if "decision" in c and c["decision"]["pair"] is not None]
+    # A decision that missed the deadline is not executed, so it is not counted as selected.
+    planned_cycles = [c for c in result.cycles if "decision" in c]
+    on_time = [c for c in planned_cycles if not any(c["deadline_missed"].values())]
+    pairs = [tuple(c["decision"]["pair"]) for c in on_time if c["decision"]["pair"] is not None]
     counts: dict[str, int] = {}
     for pair in pairs:
         counts[",".join(pair)] = counts.get(",".join(pair), 0) + 1
@@ -225,7 +261,14 @@ def summary(result: SimulationResult) -> dict:
         "first_road_departure": {name: first(arrays["road_departure"][:, i])
                                  for i, name in enumerate(VEHICLES)},
         "fallback_time": result.fallback_time,
+        "fallback_cause": result.fallback_cause,
         "selected_pair_counts": counts,
+        "deadline_missed_cycles": {
+            **{n: sum(1 for c in planned_cycles if c["deadline_missed"][n]) for n in VEHICLES},
+            "any": len(planned_cycles) - len(on_time)},
+        "kept_previous_cycles": sum(1 for c in planned_cycles if c["kept_previous"]),
+        "max_compute_time_s": {n: max((c["compute_time"][n] for c in planned_cycles), default=None)
+                               for n in VEHICLES},
         "tie_broken_cycles": sum(1 for c in result.cycles if c.get("decision", {}).get("tie_broken")),
         "accepted_inaccurate_candidates": sum(
             1 for c in result.cycles for cands in c.get("candidates", {}).values() for x in cands

@@ -188,3 +188,18 @@
 | 참조 구간 index: t_k에서는 구간 k를 사용, t0+Nh에서는 k=N−1, τ=h. [t0, t0+Nh] 밖의 t는 오류 | `control.py:longitudinal_reference` | AI-provisional: 경계 처리 | 해당 없음 |
 | controller.tex 4절 notes(Commitment 3개, Hypothesis 2개) 전체 삭제. 제어기 테스트 3개(읽기 전용, 내부 상태 없음, feedforward 재현)는 docs 근거 없는 구현 성질의 회귀 테스트로 유지 | `tests/test_control.py` | team(삭제); AI-provisional(테스트 유지) | controller.tex 4절 |
 | 117 삭제에 따라 추종 오차 δ_x, δ_y 기록은 필수 검증이 아니라 접촉 발생 시 원인 분석용으로만 사용. 최종 판정은 scenario.tex 4절 접촉 검사 | 9단계 | team | 해당 없음 |
+
+## docs 기반 QP 스택 구현 — 7단계: 폐루프 시뮬레이션 (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 센서 거리 제한 없음(scenario.tex 3절 가정 그대로). 양산 센서 조사 결과(전방 약 200–300 m, 후방·측방 약 80 m)는 보고만 하고 미적용 | `simulation.py:Planners.plan` | team | scenario.tex open item 유지 |
+| Q10: LK 선행 차량은 같은 current lane에서 앞에 있는 비통신 차량 중 가장 가까운 차량 | `simulation.py:leading_obstacle` | team | 반영 필요(팀) |
+| Q11: LC에는 모든 비통신 차량을 넘기고, planner가 현재·목표 차로만 남김(거리 제한 없음) | `simulation.py:Planners.plan` | team | 반영 필요(팀) |
+| Q7: CLI는 `coop simulate --out --config --set --gif`로 폐루프 실행, 기존 모드 옵션은 삭제. 출력은 metrics.json, steps.npz, cycles.json, 새/빈 폴더만 허용 | `simulation.py:save_outputs` | team | 해당 없음 |
+| CLI 연결은 8단계로 미룸. 기본 경로를 지금 바꾸면 삭제 승인 전 테스트(test_cli, test_randomization)가 깨짐 | `cli.py` | AI-provisional: 순서 조정 | 해당 없음 |
+| 측정 상태에서 출발: v_x0=v cosψ, v_y0=v sinψ, current lane·p_cen은 측정 p_y로 판정 | `simulation.py:Planners.plan` | docs 그대로(simulation.tex 3단계) | 해당 없음 |
+| Fallback 진입 cycle부터 끝까지 후보 계획·선택 없이 Fallback 참조만 매 cycle 생성 | `simulation.py:run_simulation` | team(Q8·Q9) | 해당 없음 |
+| OAP–OAP 등 UnsupportedSelection은 실행을 중단(예외 전파), 부분 결과는 저장하지 않음 | `simulation.py:run_simulation` | AI-provisional: Q6 적용 방식 | 해당 없음 |
+| 버그 수정: 매우 작은 속도에서 v²가 0으로 언더플로되어 κ_max 계산이 0으로 나눔 → v²==0이면 κ_scale | `control.py:pure_pursuit` | 구현 오류 수정 | 해당 없음 |
+| Fallback 정지 판정은 v ≤ 1e-9 m/s. 정지 직전 참조가 v_ref=0이 되어 a=−k_v v만 남고 속도가 0에 지수적으로 접근 | `tests/test_simulation_loop.py` | AI-provisional: 판정 허용치 | 팀 확인 필요 |

@@ -122,6 +122,8 @@ def test_curvature_limit_depends_on_speed(config):
     assert pure_pursuit(fast, path, ctrl) == pytest.approx(ctrl.a_y_lim / 30.0 ** 2)
     still = VehicleState(0.0, -1.0, 0.0, 0.0)
     assert pure_pursuit(still, path, ctrl) == pytest.approx(ctrl.curv_scale)
+    creeping = VehicleState(0.0, -1.0, 0.0, 1e-176)                # v^2 underflows to 0
+    assert pure_pursuit(creeping, path, ctrl) == pytest.approx(ctrl.curv_scale)
 
 
 def test_path_extension_beyond_the_end(config):

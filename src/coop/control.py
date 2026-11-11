@@ -76,8 +76,8 @@ def pure_pursuit(state: VehicleState, path: Polyline, config: ControllerConfig) 
     distance_sq = dx * dx + dy * dy
     y_g = -math.sin(state.psi) * dx + math.cos(state.psi) * dy
     kappa = 2.0 * y_g / distance_sq if distance_sq > 0.0 else 0.0
-    kappa_max = config.curv_scale if state.v == 0.0 else min(config.curv_scale,
-                                                              config.a_y_lim / state.v ** 2)
+    v_sq = state.v ** 2          # may underflow to 0 for a tiny positive speed
+    kappa_max = config.curv_scale if v_sq == 0.0 else min(config.curv_scale, config.a_y_lim / v_sq)
     return float(np.clip(kappa, -kappa_max, kappa_max))
 
 

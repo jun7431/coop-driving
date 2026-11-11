@@ -1,0 +1,228 @@
+"""Closed-loop simulation (simulation.tex): measure, mode, plan, select, track.
+
+Every planning period h the vehicles plan from the measured state, select a pair
+(or enter Fallback), and the controller tracks the selected trajectories for
+h / dt_sim simulation steps. Contact and road departure are recorded only.
+"""
+from __future__ import annotations
+
+import json
+import math
+import time as wallclock
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from .config import Config
+from .control import TimedTrajectory, control
+from .cooperation import Decision, VehiclePlan, fallback_trajectory, select_pair
+from .planners.common import Candidate, Obstacle
+from .planners.fcp import FcpPlanner
+from .planners.lane_change import LaneChangePlanner
+from .planners.lane_keeping import LaneKeepingPlanner
+from .scene import (
+    Mode,
+    ObstacleState,
+    VehicleState,
+    WorldState,
+    contacts,
+    current_lane,
+    initial_state,
+    is_ahead,
+    planning_mode,
+    road_departures,
+    sample_scene,
+)
+from .vehicle import physical_inputs, step_obstacle, step_vehicle
+
+VEHICLES = ("E", "O")
+
+
+@dataclass
+class StepLog:
+    """Per-step arrays (simulation.tex Sec. 2, Log). States have one more row than commands."""
+    t: list = field(default_factory=list)
+    E: list = field(default_factory=list)            # (p_x, p_y, psi, v)
+    O: list = field(default_factory=list)
+    S: list = field(default_factory=list)            # (p_x, p_y, v_x)
+    command_raw: list = field(default_factory=list)  # (vehicle, [a, kappa]) before clipping
+    command_clipped: list = field(default_factory=list)
+    contact: list = field(default_factory=list)      # (E-O, E-S, O-S) per state
+    road_departure: list = field(default_factory=list)  # (E, O) per state
+
+    def record_state(self, world: WorldState, config: Config) -> None:
+        self.t.append(world.t)
+        self.E.append(astuple_state(world.E))
+        self.O.append(astuple_state(world.O))
+        self.S.append((world.S.p_x, world.S.p_y, world.S.v_x))
+        pairs = contacts(world, config.scene)
+        self.contact.append([p in pairs for p in (("E", "O"), ("E", "S"), ("O", "S"))])
+        departed = road_departures(world, config.scene)
+        self.road_departure.append([v in departed for v in VEHICLES])
+
+    def arrays(self) -> dict[str, np.ndarray]:
+        return {name: np.asarray(getattr(self, name), dtype=bool if name in ("contact", "road_departure")
+                                 else float)
+                for name in self.__dataclass_fields__}
+
+
+@dataclass
+class SimulationResult:
+    config: Config
+    seed: int | None
+    initial: WorldState
+    steps: StepLog
+    cycles: list
+    fallback_time: float | None
+    wall_time: float
+
+
+def astuple_state(state: VehicleState) -> tuple:
+    return (state.p_x, state.p_y, state.psi, state.v)
+
+
+def leading_obstacle(vehicle: VehicleState, obstacles, config: Config) -> ObstacleState:
+    """Team Q10: the nearest non-communicating vehicle ahead in the current lane."""
+    ahead = [o for o in obstacles if is_ahead(vehicle, o, config.scene)]
+    return min(ahead, key=lambda o: o.p_x - vehicle.p_x)
+
+
+class Planners:
+    def __init__(self, config: Config):
+        self.config = config
+        self.fcp = FcpPlanner(config)
+        self.lc = LaneChangePlanner(config)
+        self.lk = LaneKeepingPlanner(config)
+
+    def plan(self, name: str, state: VehicleState, obstacles) -> tuple[Mode, list[Candidate]]:
+        """Step 3 of simulation.tex: every candidate starts from the measured state."""
+        scene = self.config.scene
+        p_x0, v_x0 = state.p_x, state.v * math.cos(state.psi)
+        p_y0, v_y0 = state.p_y, state.v * math.sin(state.psi)
+        p_cen = scene.lane_center(current_lane(p_y0, scene))
+        p_des = scene.lane_center(getattr(scene, f"preferred_lane_{name}"))
+        mode = planning_mode(state, obstacles, scene)
+        if mode is Mode.FCP:
+            return mode, self.fcp.plan(p_x0, v_x0, p_cen, p_des)
+        length = getattr(scene, f"L_{name}")
+        # Team Q11: every non-communicating vehicle; the LC planner keeps those in the
+        # current and target lanes (ocp_lane_change.tex Sec. 1).
+        others = [Obstacle(o.p_x, o.p_y, o.v_x, scene.L_S) for o in obstacles]
+        lead = leading_obstacle(state, obstacles, self.config)
+        keep = self.lk.plan(p_x0, v_x0, p_cen, p_des, Obstacle(lead.p_x, lead.p_y, lead.v_x, scene.L_S))
+        return mode, [*self.lc.plan(p_x0, v_x0, p_y0, v_y0, p_des, length, others), keep]
+
+
+def candidate_record(c: Candidate) -> dict:
+    terms = {k: v for k, v in c.cost_terms.items() if isinstance(v, (int, float, str))}
+    return {"label": c.label, "feasible": c.feasible, "cost": c.cost, "status": c.status,
+            "reason": c.reason, "terms": terms}
+
+
+def decision_record(d: Decision) -> dict:
+    return {"fallback": d.fallback, "pair": d.pair, "F": [list(p) for p in d.feasible_pairs],
+            "M": [list(p) for p in d.minimizers], "tie_broken": d.tie_broken,
+            "joint_costs": {f"{i},{j}": cost for (i, j), cost in d.joint_costs.items()}}
+
+
+def run_simulation(config: Config) -> SimulationResult:
+    started = wallclock.perf_counter()
+    scene, seed = sample_scene(config)
+    config = type(config)(**{**{f: getattr(config, f) for f in config.__dataclass_fields__}, "scene": scene})
+    planners = Planners(config)
+    P, ctrl = config.planner, config.controller
+    steps_per_cycle = round(P.h / scene.dt_sim)
+    n_cycles = round(scene.T_sim / P.h)
+    world = initial_state(scene)
+    initial = world
+    log = StepLog()
+    log.record_state(world, config)
+    cycles, fallback_centre, fallback_time = [], None, None
+    for m in range(n_cycles):
+        t_m = m * P.h
+        states = {"E": world.E, "O": world.O}
+        record = {"cycle": m, "t": t_m, "fallback": fallback_centre is not None}
+        if fallback_centre is None:
+            plans, selected = {}, {}
+            for name in VEHICLES:
+                mode, cands = planners.plan(name, states[name], [world.S])
+                plans[name] = VehiclePlan(name, mode, states[name].p_x, getattr(scene, f"L_{name}"),
+                                          getattr(scene, f"W_{name}"), tuple(cands))
+            decision = select_pair(plans["E"], plans["O"], config.selection)
+            record |= {"modes": {n: plans[n].mode.value for n in VEHICLES},
+                       "candidates": {n: [candidate_record(c) for c in plans[n].candidates] for n in VEHICLES},
+                       "decision": decision_record(decision)}
+            if decision.fallback:
+                # Team Q8: lane centre at Fallback entry, kept until the end of the run.
+                fallback_centre = {n: scene.lane_center(current_lane(states[n].p_y, scene)) for n in VEHICLES}
+                fallback_time = t_m
+                record["fallback"] = True
+            else:
+                by_label = {n: {c.label: c for c in plans[n].candidates} for n in VEHICLES}
+                selected = {n: by_label[n][label].trajectory for n, label in zip(VEHICLES, decision.pair)}
+        if fallback_centre is not None:
+            # Team Q9: the Fallback reference is rebuilt from the measured state every cycle.
+            selected = {n: fallback_trajectory(states[n].p_x, states[n].v * math.cos(states[n].psi),
+                                               fallback_centre[n], P) for n in VEHICLES}
+        cycles.append(record)
+        timed = {n: TimedTrajectory(t_m, selected[n]) for n in VEHICLES}
+        for i in range(steps_per_cycle):
+            t = t_m + i * scene.dt_sim
+            raw, clipped, nxt = [], [], {}
+            for n in VEHICLES:
+                state = getattr(world, n)
+                command = control(state, t, timed[n], ctrl)
+                a, kappa = physical_inputs(command.u, ctrl)
+                raw.append((command.a, command.kappa))
+                clipped.append((a, kappa))
+                nxt[n] = step_vehicle(state, a, kappa, scene.dt_sim, scene.v_max)
+            world = WorldState(round((m * steps_per_cycle + i + 1) * scene.dt_sim, 12), nxt["E"], nxt["O"],
+                               step_obstacle(world.S, scene.dt_sim))
+            log.command_raw.append(raw)
+            log.command_clipped.append(clipped)
+            log.record_state(world, config)
+    return SimulationResult(config, seed, initial, log, cycles, fallback_time,
+                            wallclock.perf_counter() - started)
+
+
+def summary(result: SimulationResult) -> dict:
+    arrays = result.steps.arrays()
+    t = arrays["t"]
+
+    def first(mask):
+        hits = np.flatnonzero(mask)
+        return None if hits.size == 0 else float(t[hits[0]])
+
+    pairs = [tuple(c["decision"]["pair"]) for c in result.cycles
+             if "decision" in c and c["decision"]["pair"] is not None]
+    counts: dict[str, int] = {}
+    for pair in pairs:
+        counts[",".join(pair)] = counts.get(",".join(pair), 0) + 1
+    return {
+        "first_contact": {name: first(arrays["contact"][:, i])
+                          for i, name in enumerate(("E-O", "E-S", "O-S"))},
+        "first_road_departure": {name: first(arrays["road_departure"][:, i])
+                                 for i, name in enumerate(VEHICLES)},
+        "fallback_time": result.fallback_time,
+        "selected_pair_counts": counts,
+        "tie_broken_cycles": sum(1 for c in result.cycles if c.get("decision", {}).get("tie_broken")),
+        "accepted_inaccurate_candidates": sum(
+            1 for c in result.cycles for cands in c.get("candidates", {}).values() for x in cands
+            if x["feasible"] and x["status"] == "optimal_inaccurate"),
+        "cycles": len(result.cycles),
+        "wall_time_s": result.wall_time,
+    }
+
+
+def save_outputs(result: SimulationResult, out: Path) -> None:
+    """metrics.json, steps.npz, cycles.json in a new or empty directory."""
+    out = Path(out)
+    if out.exists() and any(out.iterdir()):
+        raise FileExistsError(f"{out} is not empty; use a new output directory")
+    out.mkdir(parents=True, exist_ok=True)
+    metrics = {"config": result.config.to_dict(), "randomization_seed": result.seed,
+               "initial_state": asdict(result.initial), "summary": summary(result)}
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
+    (out / "cycles.json").write_text(json.dumps(result.cycles, indent=1))
+    np.savez_compressed(out / "steps.npz", **result.steps.arrays())

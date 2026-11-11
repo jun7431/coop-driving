@@ -162,3 +162,14 @@
 | 종단 제동 제약 u²≤2a_b(p_obs,N−p_N−d_safe)를 u²≤c1−c2·p_N(c1=2a_b(p_obs,N−d_safe), c2=2a_b)로 동치 변형. cvxpy DPP 조건을 맞춰 재컴파일 없이 다시 풂 | `planners/lane_keeping.py:_build` | AI-provisional: 구현 방식(동치) | 해당 없음 |
 | 재검증에서 u_N은 가능한 최솟값 max(v_N−v_obs, 0)을 사용(u_N이 존재하는지와 동치) | `planners/lane_keeping.py:violation` | AI-provisional: 구현 방식 | 해당 없음 |
 | LK planner는 선행 비통신 차량 하나를 인자로 받음. 어느 차량을 선행 차량으로 줄지는 7단계 루프에서 정함(현재 시나리오는 S 하나) | `planners/lane_keeping.py:plan` | AI-provisional: 인터페이스 | 7단계에서 확인 |
+
+## docs 기반 QP 스택 구현 — 5단계: 협력 선택 (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| Q6: OAP–OAP 조합이면 선택을 하지 않고 오류(`UnsupportedSelection`)로 중단 | `cooperation.py:select_pair` | team | docs TODO 유지 |
+| FCP–FCP tie-breaking은 앞차 후보를 먼저 비교 | `cooperation.py:break_tie` | team | cooperative_decision_making.tex 4절 |
+| FCP–FCP에서 tie-breaking이 필요한데(\|M\|>1) 두 차량 p_x가 같으면 오류로 중단. 동점이 없으면 p_x와 무관하게 진행 | `cooperation.py:break_tie` | team(오류 중단); AI-provisional(동점일 때만 적용) | 반영 필요(팀) |
+| M은 절대 허용오차로 판정: J−J_min ≤ tie_atol(Q2) | `cooperation.py:select_pair` | team(Q2) | 반영 필요(팀) |
+| 충돌 판정은 k=0..N 전 구간, 닫힌 사각형(경계에서 닿음 = 충돌). 두 궤적의 시간 격자(N, h)가 다르면 오류 | `cooperation.py:collision_free` | docs 그대로; 격자 검사는 AI-provisional | 해당 없음 |
+| 선택 함수는 두 차량이 공유한 같은 데이터로 같은 결과를 냄(후보 순서와 무관). 후보 label이 모드에 맞지 않으면 오류 | `cooperation.py:select_pair/VehiclePlan.feasible` | AI-provisional: 입력 검증 | 해당 없음 |

@@ -51,7 +51,7 @@ def main(argv=None):
     simulate = commands.choices["simulate"]
     simulate.add_argument("--out", type=Path, default=None,
                           help="New or empty output directory; defaults to the next outputs/epN")
-    simulate.add_argument("--gif", action="store_true", help="Also write episode.gif")
+    simulate.add_argument("--gif", action="store_true", help="Also write episode.gif and candidates.gif")
     args = parser.parse_args(argv)
 
     if args.scenario == "kit":

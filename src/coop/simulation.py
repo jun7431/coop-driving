@@ -77,6 +77,9 @@ class SimulationResult:
     fallback_time: float | None
     wall_time: float
     planned: np.ndarray        # (cycles, vehicle E/O, k = 0..N, (p_x, p_y)) tracked in each cycle
+    candidates: np.ndarray     # (cycles, vehicle E/O, candidate slot, k = 0..N, (p_x, p_y)); NaN if
+                               # the slot is unused, infeasible or the cycle is in Fallback. Slot order
+                               # follows cycles.json "candidates".
 
 
 def astuple_state(state: VehicleState) -> tuple:
@@ -121,6 +124,18 @@ def candidate_record(c: Candidate) -> dict:
             "reason": c.reason, "terms": terms}
 
 
+def candidate_paths(cycle_candidates: list, n_points: int) -> np.ndarray:
+    """Pad the per-cycle candidate positions into one NaN-filled array for steps.npz."""
+    slots = max((len(c[n]) for c in cycle_candidates for n in VEHICLES), default=0)
+    paths = np.full((len(cycle_candidates), len(VEHICLES), slots, n_points, 2), np.nan)
+    for m, cands in enumerate(cycle_candidates):
+        for j, n in enumerate(VEHICLES):
+            for s, c in enumerate(cands[n]):
+                if c.trajectory is not None:
+                    paths[m, j, s] = np.column_stack((c.trajectory.p_x, c.trajectory.p_y))
+    return paths
+
+
 def decision_record(d: Decision) -> dict:
     return {"fallback": d.fallback, "pair": d.pair, "F": [list(p) for p in d.feasible_pairs],
             "M": [list(p) for p in d.minimizers], "tie_broken": d.tie_broken,
@@ -139,7 +154,7 @@ def run_simulation(config: Config) -> SimulationResult:
     initial = world
     log = StepLog()
     log.record_state(world, config)
-    cycles, fallback_centre, fallback_time, planned = [], None, None, []
+    cycles, fallback_centre, fallback_time, planned, cycle_candidates = [], None, None, [], []
     for m in range(n_cycles):
         t_m = m * P.h
         states = {"E": world.E, "O": world.O}
@@ -167,6 +182,8 @@ def run_simulation(config: Config) -> SimulationResult:
             selected = {n: fallback_trajectory(states[n].p_x, states[n].v * math.cos(states[n].psi),
                                                fallback_centre[n], P) for n in VEHICLES}
         cycles.append(record)
+        cycle_candidates.append({n: plans[n].candidates for n in VEHICLES} if "candidates" in record
+                                else {n: () for n in VEHICLES})
         planned.append([np.column_stack((selected[n].p_x, selected[n].p_y)) for n in VEHICLES])
         timed = {n: TimedTrajectory(t_m, selected[n]) for n in VEHICLES}
         for i in range(steps_per_cycle):
@@ -185,7 +202,8 @@ def run_simulation(config: Config) -> SimulationResult:
             log.command_clipped.append(clipped)
             log.record_state(world, config)
     return SimulationResult(config, seed, initial, log, cycles, fallback_time,
-                            wallclock.perf_counter() - started, np.asarray(planned, dtype=float))
+                            wallclock.perf_counter() - started, np.asarray(planned, dtype=float),
+                            candidate_paths(cycle_candidates, P.N + 1))
 
 
 def summary(result: SimulationResult) -> dict:
@@ -227,4 +245,5 @@ def save_outputs(result: SimulationResult, out: Path) -> None:
                "initial_state": asdict(result.initial), "summary": summary(result)}
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
     (out / "cycles.json").write_text(json.dumps(result.cycles, indent=1))
-    np.savez_compressed(out / "steps.npz", **result.steps.arrays(), planned=result.planned)
+    np.savez_compressed(out / "steps.npz", **result.steps.arrays(), planned=result.planned,
+                        candidates=result.candidates)

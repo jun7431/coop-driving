@@ -47,11 +47,12 @@ uv run --locked coop simulate --gif --out outputs/run2    # 애니메이션 포�
 | --- | --- |
 | `metrics.json` | 전체 설정, seed, 초기 상태, 요약(최초 접촉·도로 이탈 시각, Fallback 시각, 선택 쌍 횟수) |
 | `cycles.json` | cycle(0.1 s)별 모드, 후보와 비용·탈락 이유, 충돌 없는 쌍 F, 최소 비용 쌍 M, 선택 쌍, Fallback 여부 |
-| `steps.npz` | step(0.01 s)별 E·O·S 상태, clip 전후 명령, 접촉·도로 이탈, cycle별 추종한 계획 궤적(`planned`) |
+| `steps.npz` | step(0.01 s)별 E·O·S 상태, clip 전후 명령, 접촉·도로 이탈, cycle별 추종한 계획 궤적(`planned`)과 후보 궤적(`candidates`, infeasible·Fallback은 NaN) |
 | `scene.png` | 주행 경로 |
 | `states.png` | p_y, 속도, 가속도·곡률 명령 |
 | `decisions.png` | cycle별 선택 후보와 모드 |
 | `episode.gif` | E를 따라가는 주행 애니메이션 (`--gif`) |
+| `candidates.gif` | cycle별 E·O의 feasible 후보 궤적(선택 쌍 실선, 나머지 점선, 끝점에 라벨·비용) 애니메이션 (`--gif`) |
 
 ## 설정
 

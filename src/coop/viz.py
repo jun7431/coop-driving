@@ -4,6 +4,7 @@ scene.png      driven paths of E and O on the three-lane road (lateral axis exag
 states.png     p_y, v and the commands (a, kappa) of E and O over time
 decisions.png  per-cycle mode and selected candidate of E and O, Fallback and ties
 episode.gif    top view following E, with the trajectory each vehicle tracks (optional)
+candidates.gif same view with every feasible candidate per cycle, selected pair highlighted (optional)
 """
 from __future__ import annotations
 
@@ -186,7 +187,9 @@ def render_decisions(out: Path):
         plt.close(fig)
 
 
-def render_gif(out: Path, fps: int = 10):
+def _animate(out: Path, name: str, draw, fps: int, top: float = 0.86):
+    """One frame per planning cycle in a window following E; draw(ax, steps, k, i, cycle) adds the overlay
+    for cycle k, whose first simulation step is i."""
     steps, cycles, metrics = load(out)
     scene, h = metrics["config"]["scene"], metrics["config"]["planner"]["h"]
     import matplotlib.pyplot as plt
@@ -196,29 +199,89 @@ def render_gif(out: Path, fps: int = 10):
     frames = []
     with _style():
         fig, ax = plt.subplots(figsize=(9, 2.6), dpi=90)
-        fig.subplots_adjust(left=0.09, right=0.98, top=0.86, bottom=0.2)
+        fig.subplots_adjust(left=0.09, right=0.98, top=top, bottom=0.2)
         for k, cycle in enumerate(cycles):
             ax.clear()
             i = k * stride
             x_E = steps["E"][i, 0]
             _road(ax, scene, x_E - 120, x_E + 180)
-            for j, name in enumerate(("E", "O")):
-                plan = steps["planned"][k, j]
-                ax.plot(plan[:, 0], plan[:, 1], color=COLORS[name], linewidth=1.5,
-                        linestyle=(0, (4, 3)), zorder=2)
-                _box(ax, steps[name][i, 0], steps[name][i, 1], scene[f"L_{name}"],
-                     scene[f"W_{name}"], COLORS[name], name)
+            for vehicle in ("E", "O"):
+                _box(ax, steps[vehicle][i, 0], steps[vehicle][i, 1], scene[f"L_{vehicle}"],
+                     scene[f"W_{vehicle}"], COLORS[vehicle], vehicle)
             _box(ax, steps["S"][i, 0], steps["S"][i, 1], scene["L_S"], scene["W_S"], COLORS["S"], "S")
-            pair = cycle.get("decision", {}).get("pair")
-            status = "Fallback" if cycle["fallback"] else f"E {pair[0]}  O {pair[1]}"
-            ax.set_title(f"t = {cycle['t']:5.1f} s    {status}    (dashed: tracked plan)",
-                         loc="left", color=INK, fontsize=10)
+            draw(ax, steps, k, i, cycle)
             ax.set_xlabel("p_x [m]")
             fig.canvas.draw()
             frames.append(Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3]))
         plt.close(fig)
-    frames[0].save(Path(out) / "episode.gif", save_all=True, append_images=frames[1:],
+    frames[0].save(Path(out) / name, save_all=True, append_images=frames[1:],
                    duration=round(1000 / fps), loop=0)
+
+
+def _status(cycle):
+    pair = cycle.get("decision", {}).get("pair")
+    return "Fallback" if cycle["fallback"] else f"E {pair[0]}  O {pair[1]}"
+
+
+def render_gif(out: Path, fps: int = 10):
+    def draw(ax, steps, k, i, cycle):
+        for j, name in enumerate(("E", "O")):
+            plan = steps["planned"][k, j]
+            ax.plot(plan[:, 0], plan[:, 1], color=COLORS[name], linewidth=1.5,
+                    linestyle=(0, (4, 3)), zorder=2)
+        ax.set_title(f"t = {cycle['t']:5.1f} s    {_status(cycle)}    (dashed: tracked plan)",
+                     loc="left", color=INK, fontsize=10)
+
+    _animate(out, "episode.gif", draw, fps)
+
+
+def render_candidates_gif(out: Path, fps: int = 10):
+    """Every feasible candidate of E and O per cycle: selected pair solid, the others faint dashed.
+    The dashed lines are wider than the solid one so that they stay visible where they overlap.
+    End points carry the label; the second title line lists each candidate's cost
+    (* selected, x infeasible)."""
+    planner = load(out)[2]["config"]["planner"]
+    horizon = np.arange(planner["N"] + 1) * planner["h"]
+
+    def draw(ax, steps, k, i, cycle):
+        # S over the same horizon as the candidates, constant velocity and fixed p_y
+        # (the obstacle model the planners use).
+        s_x, s_y, s_v = steps["S"][i]
+        s_path = s_x + s_v * horizon
+        ax.plot(s_path, np.full_like(s_path, s_y), color=COLORS["S"], linewidth=2.4, alpha=0.6,
+                linestyle=(0, (2, 2)), zorder=2)
+        ax.plot(s_path[-1], s_y, "|", color=COLORS["S"], markersize=10, markeredgewidth=2, zorder=3)
+        pair = cycle.get("decision", {}).get("pair") or (None, None)
+        costs = []
+        for j, name in enumerate(("E", "O")):
+            cands = cycle.get("candidates", {}).get(name, [])
+            entries = []
+            for s, cand in enumerate(cands):
+                path = steps["candidates"][k, j, s]
+                if not cand["feasible"] or np.isnan(path).any():
+                    entries.append(f"{cand['label']} x")
+                    continue
+                chosen = cand["label"] == pair[j]
+                entries.append(f"{cand['label']}{'*' if chosen else ''} {cand['cost']:.1f}")
+                ax.plot(path[:, 0], path[:, 1], color=COLORS[name], zorder=3 if chosen else 2,
+                        linewidth=1.8 if chosen else 3.2, alpha=1.0 if chosen else 0.45,
+                        linestyle="-" if chosen else (0, (4, 3)))
+                ax.annotate(cand["label"], (path[-1, 0], path[-1, 1]),
+                            xytext=(3, 8 * (s - (len(cands) - 1) / 2)), textcoords="offset points",
+                            va="center", fontsize=7, color=COLORS[name], clip_on=True, zorder=6,
+                            weight="bold" if chosen else "normal")
+            if entries:
+                costs.append(f"{name}: " + "  ".join(entries))
+        if "candidates" not in cycle:
+            for j, name in enumerate(("E", "O")):
+                ax.plot(*steps["planned"][k, j].T, color=COLORS[name], linewidth=1.5,
+                        linestyle=":", zorder=2)
+            costs.append("Fallback reference (dotted)")
+        ax.set_title(f"t = {cycle['t']:5.1f} s    {_status(cycle)}    "
+                     f"(solid: selected, dashed: other feasible, grey: S predicted)\n{'    '.join(costs)}",
+                     loc="left", color=INK, fontsize=9)
+
+    _animate(out, "candidates.gif", draw, fps, top=0.80)
 
 
 def render_all(out: Path, gif: bool = False):
@@ -227,3 +290,4 @@ def render_all(out: Path, gif: bool = False):
     render_decisions(out)
     if gif:
         render_gif(out)
+        render_candidates_gif(out)

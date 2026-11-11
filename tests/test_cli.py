@@ -27,7 +27,17 @@ def test_simulate_writes_outputs_and_figures(tmp_path, monkeypatch, capsys):
     assert len(json.loads((out / "cycles.json").read_text())) == 10
     with np.load(out / "steps.npz") as z:
         assert z["E"].shape == (101, 4) and z["planned"].shape == (10, 2, 51, 2)
-    for name in ("scene.png", "states.png", "decisions.png", "episode.gif"):
+        assert z["candidates"].shape[:2] == (10, 2) and z["candidates"].shape[3:] == (51, 2)
+        cycles = json.loads((out / "cycles.json").read_text())
+        for k, cycle in enumerate(cycles):
+            if cycle["fallback"]:
+                continue
+            for j, name in enumerate(("E", "O")):
+                for s, cand in enumerate(cycle["candidates"][name]):
+                    assert np.isnan(z["candidates"][k, j, s]).any() != cand["feasible"]
+                    if cand["label"] == cycle["decision"]["pair"][j]:
+                        np.testing.assert_array_equal(z["candidates"][k, j, s], z["planned"][k, j])
+    for name in ("scene.png", "states.png", "decisions.png", "episode.gif", "candidates.gif"):
         with Image.open(out / name) as image:
             assert image.width > 0
             image.verify()

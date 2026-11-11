@@ -217,9 +217,26 @@
 | GIF와 확인용으로 cycle별 추종 계획 궤적을 결과(`planned`)와 steps.npz에 추가 | `simulation.py` | AI-provisional | 해당 없음 |
 | cvxpy "Solution may be inaccurate" 경고는 CLI에서 숨김. 부정확 해 인정 횟수는 metrics.json 요약(`accepted_inaccurate_candidates`)에 기록 | `cli.py` | AI-provisional | 해당 없음 |
 
+## scenario.tex 축소 수정 후 점검 (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| scenario.tex 3절 일부·4절·Open items 삭제로 근거가 사라진 테스트(접촉 없음, 재현성, LK·LC t=0 첫 결정)는 당분간 그대로 유지 | `tests/test_simulation_loop.py`, `tests/test_lane_keeping.py`, `tests/test_lane_change.py` | team | 미반영(docs 근거 없음) |
+| 초기 조건 randomization 기능(기본 off)은 당분간 그대로 유지 | `configs/v3.toml:[randomization]`, `scene.py:sample_scene` | team | 미반영(docs 근거 없음) |
+| scenario.tex 표의 "(Sec. 3)" 참조와 simulation.tex의 scenario.tex 4절·open items 참조가 끊긴 문제는 팀이 추후 정리 | `docs/scenario.tex`, `docs/simulation.tex` | team | 팀 처리 예정 |
+
 ## CLI 출력 폴더 자동 번호 (2026-11-11)
 
 | 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
 |---|---|---|---|
 | `coop simulate`에서 `--out`을 생략하면 `outputs/epN`에 저장. N은 기존 `outputs/ep<숫자>` 폴더 중 최댓값+1(없으면 ep1, 빈 번호는 채우지 않음). 번호는 실행이 끝나 저장 직전에 정하므로 실패한 실행은 폴더를 만들지 않음. Kit 경로도 동일 | `cli.py:next_episode_dir` | team | 해당 없음 |
 | `--out`을 직접 지정하면 기존처럼 새/빈 폴더만 허용. 기존 `outputs/episode`는 그대로 둠 | `cli.py:main` | team | 해당 없음 |
+
+## 후보 궤적 GIF (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| `--gif`는 episode.gif와 함께 candidates.gif도 생성(새 CLI 옵션 없음) | `viz.py:render_all`, `cli.py` | team | 해당 없음 |
+| cycle별 후보 궤적 (p_x,p_y)를 steps.npz `candidates`(cycle, E/O, 슬롯, k=0..N, 2)로 저장. 슬롯 순서는 cycles.json `candidates`와 같고, 빈 슬롯·infeasible·Fallback cycle은 NaN | `simulation.py:candidate_paths` | AI-provisional: 저장 형식 | 해당 없음 |
+| 표시: feasible 후보 모두 그림, 선택 쌍은 실선, 나머지는 흐린 점선, 끝점에 라벨. 비용은 제목 둘째 줄(* 선택, x infeasible). Fallback cycle은 Fallback 참조를 점선으로 표시 | `viz.py:render_candidates_gif` | team(표시 방식) / AI-provisional(세부 배치) | 해당 없음 |
+| candidates.gif에 S 예측 경로 추가: cycle 시작 시점의 S에서 등속·p_y 고정으로 계획 horizon(k=0..N) 동안 이동한 경로를 회색 점선, 끝점은 세로 막대로 표시. 후보 점선은 실선과 겹쳐도 보이도록 실선보다 굵게(3.2 vs 1.8) | `viz.py:render_candidates_gif` | AI-provisional: 표현 방식 | 해당 없음 |

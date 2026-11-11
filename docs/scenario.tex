@@ -1,13 +1,3 @@
-% Draft prepared with Claude at the user's request (2026-11-11).
-% The team must check every sentence before submission.
-% Revised 2026-11-11: S moves at constant velocity (stopped = special case v_x^obs = 0);
-%   W_lane = 3.6 m, all lengths 5 m, all widths 2 m, T_sim = 15 s (team).
-% Revised 2026-11-11 (2): D_obs = 400 m, v_x^max = 40 m/s (not a legal limit), v_x^steady = 30 m/s; "ahead" = same lane;
-%   current lane changes when the centre crosses a lane boundary (team). Remaining issues kept as
-%   [Hypothesis] / TODO (team).
-% Other scene values: defaults from the v3 prompt (term_project_claude_code_prompt_v3.md, Sec. 2);
-% check each against src/coop/configs/v3.toml. D_acc of the prompt (300 m) is renamed D_obs here and set
-% to 400 m (config key TODO).
 \documentclass[10pt,a4paper]{article}
 \usepackage[margin=17mm,top=15mm,bottom=15mm]{geometry}
 \usepackage{amsmath,amssymb,bm,booktabs,tabularx,array}

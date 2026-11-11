@@ -41,6 +41,19 @@ class Candidate:
     reason: str = ""
 
 
+@dataclass(frozen=True)
+class Obstacle:
+    """Non-communicating vehicle as the planners see it: constant longitudinal
+    velocity, fixed lateral position (ocp_lane_change.tex Sec. 1, ocp_lane_keeping.tex)."""
+    p_x: float
+    p_y: float
+    v_x: float
+    length: float
+
+    def predict(self, N: int, h: float) -> np.ndarray:
+        return self.p_x + self.v_x * h * np.arange(N + 1)
+
+
 def integrate(p0: float, v0: float, a: np.ndarray, h: float) -> tuple[np.ndarray, np.ndarray]:
     """Double-integrator dynamics used by every planner document."""
     a = np.asarray(a, dtype=float)

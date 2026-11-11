@@ -140,3 +140,15 @@
 | solver가 해를 돌려주지 않거나(infeasible 등) 상태 규칙(Q1)을 통과하지 못하면 후보 탈락, 이유 기록 | `planners/common.py:accept` | team(Q1) | 반영 필요(팀) |
 | A, D QP는 cvxpy Parameter로 한 번만 만들고 초기 상태만 바꿔 다시 풂(동작 동일, 계산 시간 단축: 후보당 약 2 ms) | `planners/fcp.py:FcpPlanner._build` | AI-provisional: 구현 방식 | 해당 없음 |
 | FCP 궤적의 p_y는 측정 p_y와 무관하게 현재 차로 중심(fcp.tex 그대로). v_y, a_y는 0 | `planners/fcp.py` | docs 그대로 | 해당 없음 |
+
+## docs 기반 QP 스택 구현 — 3단계: 차선 변경 QP (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| Q4: k=0 측정 상태가 범위를 벗어나면 투영. LC는 p_y0=clip(p̂, p_min, p_max), v_y0=clip(v̂, ±v_y^max). LK는 v_x0=min(v̂, v_steady) | `planners/lane_change.py:plan_one` | team | ocp_lane_change.tex, ocp_lane_keeping.tex 4절/2절 |
+| Q5: 목표 차로가 없으면(1차로의 L, 3차로의 R) 후보를 만들지 않고 탈락, 이유 "no target lane" | `planners/lane_change.py:plan_one` | team | 반영 필요(팀) |
+| 현재 차로와 장애물 분류(center/target/무시)는 측정 p_y(투영 전)와 scene.current_lane으로 판정 | `planners/lane_change.py:setup` | AI-provisional: scenario.tex 3절 current lane 정의 재사용 | 해당 없음 |
+| corridor와 window 분리 제약을 k별 p_y 상·하한 벡터로 합쳐 QP를 한 번만 만듦(docs 제약과 동치). 재검증은 docs 원래 식으로 따로 함 | `planners/lane_change.py:_build/violation` | AI-provisional: 구현 방식 | 해당 없음 |
+| LC 궤적의 a_x,k=(v_{x,k+1}−v_{x,k})/h. 고정 종방향 프로파일은 연속식이라 t_s가 걸친 한 구간에서만 구간 상수 가속도 모델과 위치가 조금 다름(≤ a_set·h²/8 = 1.25 mm) | `planners/lane_change.py:longitudinal_profile` | AI-provisional: controller.tex 입력 형식에 맞춤 | 팀 확인 필요 |
+| 3단계 이슈 1 해결: LC corridor의 현재 차로 쪽 경계를 p_cen ∓ W_lane/2로 넓힘(L: p_min=p_cen−W_lane/2, R: p_max=p_cen+W_lane/2). 측정 p_y는 항상 현재 차로 안이라 p_y 투영이 일어나지 않음(차선 변경 도중 R 궤적이 실제 위치에서 시작). 반대쪽 차로로 차체가 최대 W_E/2 넘어갈 수 있으나 그 차로의 비통신 차량은 검사하지 않음(현재 시나리오에는 없음) | `planners/lane_change.py:setup` | team | ocp_lane_change.tex 1절 |
+| 위 변경으로 `test_initial_state_is_projected`(p_y0=−0.01→0 투영 기대)를 docs에 맞게 `test_measured_position_in_current_lane_is_not_projected`, `test_lateral_speed_is_projected`로 교체 | `tests/test_lane_change.py` | team(docs 변경) | 해당 없음 |

@@ -13,7 +13,7 @@ the pair is selected cooperatively from exchanged trajectories and costs.
   - `ocp_lane_keeping.tex`: lane-keeping trajectory optimization (QCQP/SOCP)
   - `controller.tex`: tracking controller (pure pursuit + feedforward/PD)
   - `scenario.tex`: three-lane scene, initial states, default parameters, expected behavior
-  - `simulation.tex` : To Be Done
+  - `simulation.tex`: closed-loop simulation loop (0.1 s replanning), vehicle model, run-time checks, provisional parameter values
 - `src/coop/`: Implementation (`configs/v3.toml` holds the default configuration)
 - `tests/`: Tests
 - `notes/decisions_log.md`: Log of decisions made in code

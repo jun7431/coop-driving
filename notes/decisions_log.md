@@ -90,3 +90,21 @@
 - 비용·ID 동점 규칙을 유지하고 switch penalty, 최소 유지 시간, hysteresis는 도입하지 않았다. 기본 장면에서 V2 진행/양보 재선택이 반복되는 현상을 숨기지 않는다. 입력의 매-step/재계획 경계 변화량은 보고하되 jerk·jump 허용값은 정하지 않았다. 억제 정책과 비용 가중치 재설계는 후속 팀 결정이다.
 - `replanning_history.json/csv`, `plans/NNN/`에 현재 상태·조합표·이유·선택/유지/실패·시각·계산 시간을 기록한다. outgoing 입력에 사용할 활성 참조를 각 상태 인덱스에 기록하고 종료 상태는 마지막 활성 계획을 쓴다. 초기 실패는 상태 1개·입력 0개이며 실패 당시 속도를 보존한다.
 - one-shot 비교에서는 동일한 실제 0~15초 상태·가속도에 기존 비용식을 적용한 진단값을 별도로 계산한다. 미래 구간이 다른 rolling 예측 비용과 직접 비교하지 않는다. 경로 오차는 각 모드 자신의 활성 참조 기준이므로 참조 차이도 고려해야 한다.
+
+## 시뮬레이션 설계 문서 결정 (2026-11-11)
+
+`docs/simulation.tex` 초안을 사용자 요청으로 작성하면서 정한 내용입니다. 코드는 바꾸지 않았고, 현재 코드와 다른 점은 `simulation.tex` 머리말 주석에 적었습니다. 컴파일은 확인하지 못했습니다.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 0.1초 재계획 때 모든 후보 문제는 측정 상태에서 출발(이전 계획의 k=1 점이 아님). p_x,0=p_x, v_x,0=v·cosψ, p_y,0=p_y, v_y,0=v·sinψ | `docs/simulation.tex` 1절 3단계 | team: 측정 상태·잠정 표시 | simulation.tex [Provisional]. planner 문서 확정 전 |
+| F=∅로 Fallback Mode에 들어가면 실행 끝까지 유지하고 재계획하지 않음. 두 차량은 정지할 때까지 감속 후 정지 유지 | `docs/simulation.tex` 1절 4단계 | team | simulation.tex. 코드에는 Fallback 없음 |
+| 접촉·도로 이탈은 매 step 기록만 하고 실행은 T_sim까지 계속 | `docs/simulation.tex` 2절 Checks | team | simulation.tex. 코드 기본값은 즉시 종료 |
+| 차량 모델 속도 상한 v_max = 계획 상한 v_x^max = 40 m/s (값 하나) | `docs/simulation.tex` 3절 | team | simulation.tex. config는 35 |
+| planner 문서에 값이 없는 파라미터는 물리량만 잠정값을 두고, 가중치(w_p, w_l, r_a, r_s)와 T_term은 TODO(team)로 남김 | `docs/simulation.tex` 3절 | team: 방침 | simulation.tex |
+| 잠정값: a_x^max=6, a_x^soft=2, Δa_x=1, a_x^set=1 m/s²; Δv_A=Δv_D=3 m/s, k_target=30; a_y^max=3, a_y^soft=1 m/s², v_y^max=1.5 m/s; ε_y=0.1, d_1=0.8, m_y=0.5, d_2=2.5 m; m_x=d_x^margin=10, d_safe=15 m | `docs/simulation.tex` 3절 표 | AI-provisional: 실차 기준(UN R79, ISO 15622 등)과 scenario.tex 조건을 참고한 값. 근거는 머리말 주석 | simulation.tex [Provisional]. 팀 확정 전 |
+| 도로 이탈 판정: 차체 가장자리가 도로 밖, abs(p_y) > 1.5·W_lane − W/2. heading은 무시(접촉 판정과 같은 방식) | `docs/simulation.tex` 2절 Checks | AI-provisional: 다른 문서에 정의가 없어 추가 | simulation.tex [Provisional] |
+| 계산 시간은 모델링하지 않음. t_m에서 만든 계획을 t_m부터 바로 적용 | `docs/simulation.tex` 1절 | AI-provisional: 루프 구조에서 따라온 가정 | simulation.tex. 팀 확인 필요 |
+| 차량 모델 이산 갱신식은 기존 코드의 식을 그대로 문서화 | `docs/simulation.tex` 2절, `v3_env.py:V3Env.step` | AI-provisional: 기존 모델 유지 | simulation.tex |
+
+미결: 가중치와 T_term, 동점 규칙, 측정 상태가 k=0 경계를 넘을 때의 처리, 3절 값들의 config 키.

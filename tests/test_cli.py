@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from coop.cli import main
+from coop.cli import main, next_episode_dir
 from coop.sim.scenario import save_scenario
 
 SHORT = ["--set", "scene.T_sim=1.0"]
@@ -51,6 +51,26 @@ def test_non_empty_output_directory_is_rejected(tmp_path):
         main(["simulate", *SHORT, "--out", str(out)])
     assert error.value.code == 2
     assert [p.name for p in out.iterdir()] == ["keep.txt"]
+
+
+def test_next_episode_dir_numbers_after_the_largest_existing(tmp_path):
+    root = tmp_path / "outputs"
+    assert next_episode_dir(root) == root / "ep1"
+    for name in ("ep1", "ep3", "episode", "ep2x"):
+        (root / name).mkdir(parents=True)
+    (root / "ep9").write_text("not a directory")
+    assert next_episode_dir(root) == root / "ep4"
+
+
+def test_simulate_without_out_writes_to_next_episode_dir(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "mpl"))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "outputs" / "ep1").mkdir(parents=True)
+    (tmp_path / "outputs" / "ep1" / "keep.txt").write_text("old")
+    main(["simulate", *SHORT])
+    capsys.readouterr()
+    assert (tmp_path / "outputs" / "ep2" / "metrics.json").exists()
+    assert [p.name for p in (tmp_path / "outputs" / "ep1").iterdir()] == ["keep.txt"]
 
 
 @pytest.mark.parametrize("option", [["--plan"], ["--replan"], ["--demo", "combined"],

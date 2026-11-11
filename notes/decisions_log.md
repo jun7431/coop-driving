@@ -216,3 +216,10 @@
 | 시각화는 저장된 출력(steps.npz, cycles.json, metrics.json)만 읽어 scene.png, states.png, decisions.png, episode.gif(--gif) 생성. 색은 검증된 분류 팔레트 1·2번(E 파랑, O 주황), S는 중립 회색 | `viz.py` | AI-provisional: 표현 방식 | 해당 없음 |
 | GIF와 확인용으로 cycle별 추종 계획 궤적을 결과(`planned`)와 steps.npz에 추가 | `simulation.py` | AI-provisional | 해당 없음 |
 | cvxpy "Solution may be inaccurate" 경고는 CLI에서 숨김. 부정확 해 인정 횟수는 metrics.json 요약(`accepted_inaccurate_candidates`)에 기록 | `cli.py` | AI-provisional | 해당 없음 |
+
+## CLI 출력 폴더 자동 번호 (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| `coop simulate`에서 `--out`을 생략하면 `outputs/epN`에 저장. N은 기존 `outputs/ep<숫자>` 폴더 중 최댓값+1(없으면 ep1, 빈 번호는 채우지 않음). 번호는 실행이 끝나 저장 직전에 정하므로 실패한 실행은 폴더를 만들지 않음. Kit 경로도 동일 | `cli.py:next_episode_dir` | team | 해당 없음 |
+| `--out`을 직접 지정하면 기존처럼 새/빈 폴더만 허용. 기존 `outputs/episode`는 그대로 둠 | `cli.py:main` | team | 해당 없음 |

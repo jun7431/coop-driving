@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import warnings
 from pathlib import Path
@@ -18,10 +19,21 @@ from .sim.data import load_subset, scenario_files
 from .sim.env import EPISODE_KEYS
 from .sim.rollout import run_episodes
 
+OUTPUT_ROOT = Path("outputs")
+EPISODE_PREFIX = "ep"
+
 
 def kit_zero_action(obs: torch.Tensor, env) -> torch.Tensor:
     """Kit hook: zero acceleration and curvature, normalized as (N, 2)."""
     return env.v.new_zeros((env.num_envs, 2))
+
+
+def next_episode_dir(root: Path = OUTPUT_ROOT) -> Path:
+    """root/epN with N one above the largest existing epN (ep1 when none exist)."""
+    pattern = re.compile(rf"{re.escape(EPISODE_PREFIX)}(\d+)")
+    numbers = [int(m.group(1)) for p in root.glob(f"{EPISODE_PREFIX}*")
+               if p.is_dir() and (m := pattern.fullmatch(p.name))] if root.is_dir() else []
+    return root / f"{EPISODE_PREFIX}{max(numbers, default=0) + 1}"
 
 
 def main(argv=None):
@@ -37,8 +49,8 @@ def main(argv=None):
         command.add_argument("--data", type=Path, help="Directory containing .npz scenarios (kit only)")
         command.add_argument("--token", help="Kit scenario filename without .npz; defaults to the first file")
     simulate = commands.choices["simulate"]
-    simulate.add_argument("--out", type=Path, default=Path("outputs/episode"),
-                          help="New or empty output directory")
+    simulate.add_argument("--out", type=Path, default=None,
+                          help="New or empty output directory; defaults to the next outputs/epN")
     simulate.add_argument("--gif", action="store_true", help="Also write episode.gif")
     args = parser.parse_args(argv)
 
@@ -48,7 +60,8 @@ def main(argv=None):
         if args.data is not None or args.token is not None:
             raise ValueError("The v3 scene uses --config/--set. For external data use --scenario kit.")
         config = load_config(args.set, args.config)
-        if args.command == "simulate" and args.out.exists() and any(args.out.iterdir()):
+        if (args.command == "simulate" and args.out is not None
+                and args.out.exists() and any(args.out.iterdir())):
             raise ValueError(f"{args.out} is not empty; use a new output directory")
     except (ValueError, OSError) as error:
         parser.error(str(error))
@@ -75,6 +88,8 @@ def main(argv=None):
     except UnsupportedSelection as error:
         print(f"Stopped: {error}", file=sys.stderr)
         raise SystemExit(1)
+    if args.out is None:
+        args.out = next_episode_dir()
     save_outputs(result, args.out)
     os.environ.setdefault("MPLCONFIGDIR", str(args.out.resolve() / ".mplconfig"))
     render_all(args.out, gif=args.gif)
@@ -113,6 +128,8 @@ def _kit(args, parser):
     except NotImplementedError as error:
         parser.error(str(error))
     metrics = {key: float(result[key][0]) for key in EPISODE_KEYS}
+    if args.out is None:
+        args.out = next_episode_dir()
     args.out.mkdir(parents=True, exist_ok=True)
     metadata = {"token": token, "scenario": "kit", "simulation": cfg.to_dict(), "metrics": metrics}
     (args.out / "metrics.json").write_text(json.dumps(metadata, indent=2, allow_nan=False) + "\n", encoding="utf-8")

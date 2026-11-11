@@ -122,7 +122,7 @@ The states $(p_{y,k},v_{y,k})$ follow from the initial state and dynamics.
 &s_k\ge0, &&k=0,\ldots,N-1,\\
 &-\epsilon_y\le p_{y,N}-\pyt\le\epsilon_y,\\
 &v_{y,N}=0,\\
-&p_{y,0}=\hat p_{y,0},\quad v_{y,0}=\hat v_{y,0}.
+&p_{y,0}= \max(\min(\hat p_{y,0}, p_y^{max}), p_y^{min}),\quad v_{y,0}= \max( \min(\hat v_{y,0}, v_y^{max}), -v_y^{max}).
 \end{aligned}}
 \end{equation}
 

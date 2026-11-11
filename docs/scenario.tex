@@ -1,0 +1,148 @@
+% Draft prepared with Claude at the user's request (2026-11-11).
+% The team must check every sentence before submission.
+% Revised 2026-11-11: S moves at constant velocity (stopped = special case v_x^obs = 0);
+%   W_lane = 3.6 m, all lengths 5 m, all widths 2 m, T_sim = 15 s (team).
+% Revised 2026-11-11 (2): D_obs = 400 m, v_x^max = 40 m/s (not a legal limit), v_x^steady = 30 m/s; "ahead" = same lane;
+%   current lane changes when the centre crosses a lane boundary (team). Remaining issues kept as
+%   [Hypothesis] / TODO (team).
+% Other scene values: defaults from the v3 prompt (term_project_claude_code_prompt_v3.md, Sec. 2);
+% check each against src/coop/configs/v3.toml. D_acc of the prompt (300 m) is renamed D_obs here and set
+% to 400 m (config key TODO).
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=17mm,top=15mm,bottom=15mm]{geometry}
+\usepackage{amsmath,amssymb,bm,booktabs,tabularx,array}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,patterns,calc}
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2pt}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\renewcommand{\arraystretch}{1.13}
+\pagestyle{empty}
+\newcommand{\pyl}[1]{p_y^{\mathrm{lane},#1}}
+\begin{document}
+\begin{center}
+{\Large\bfseries Scenario Definition}\\[2pt]
+{\normalsize Two Communicating Vehicles and a Non-Communicating Vehicle on a Three-Lane Road}
+\end{center}
+\vspace{-4pt}
+
+\section*{1. Scene}
+\begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
+\item Straight three-lane road; lane~1 is the leftmost. Coordinates as in the other documents: $+x$ along travel, $+y$ to the left, origin at the initial centre of $E$.
+\item Lane centres $\pyl{n}=(2-n)\,W_{\mathrm{lane}}$, $n\in\{1,2,3\}$, i.e.\ $+W_{\mathrm{lane}}$, $0$, $-W_{\mathrm{lane}}$.
+\item $E$ and $O$ communicate (V2V). $S$ is a non-communicating vehicle in lane~2 at constant velocity, $a_x^{\mathrm{obs}}=0$, $v_x^{\mathrm{obs}}\ge0$; a stopped (accident) vehicle is the case $v_x^{\mathrm{obs}}=0$. There is no other traffic.
+\item $E$ must turn left at $p_x=D_{\mathrm{turn}}$, so it prefers lane~1: $p_y^{\mathrm{des},E}=\pyl{1}$. $O$ prefers its own lane: $p_y^{\mathrm{des},O}=\pyl{1}$.
+\end{itemize}
+
+\begin{figure}[!ht]
+\centering
+\begin{tikzpicture}[x=0.93cm,y=1cm,font=\small,
+  car/.style={draw=black,thick,rounded corners=1pt,minimum width=0.9cm,minimum height=0.45cm,inner sep=0pt},
+  dim/.style={{Latex[length=1.6mm]}-{Latex[length=1.6mm]},line width=0.45pt},
+  vel/.style={-{Latex[length=2.2mm]},line width=0.9pt},
+  cand/.style={-{Latex[length=1.8mm]},dashed,line width=0.6pt,draw=black!60}]
+% road
+\fill[black!4] (0,0) rectangle (16.2,2.7);
+\draw[line width=1pt] (0,0) -- (16.2,0);
+\draw[line width=1pt] (0,2.7) -- (16.2,2.7);
+\draw[dashed,black!50] (0,0.9) -- (16.2,0.9);
+\draw[dashed,black!50] (0,1.8) -- (16.2,1.8);
+\node[anchor=east,font=\footnotesize] at (-0.05,2.25) {Lane 1};
+\node[anchor=east,font=\footnotesize] at (-0.05,1.35) {Lane 2};
+\node[anchor=east,font=\footnotesize] at (-0.05,0.45) {Lane 3};
+% vehicles
+\node[car,fill=white] (O) at (1.4,2.25) {$O$};
+\node[car,fill=black!15] (E) at (4.6,1.35) {$E$};
+\node[car,fill=black!40,text=white] (S) at (12.9,1.35) {$S$};
+\draw[vel] (S.east) -- ++(0.6,0) node[right,font=\scriptsize] {$v_x^{\mathrm{obs}}\ge0$};
+\node[font=\scriptsize,anchor=west] at (13.5,1.02) {no V2V};
+% velocities
+\draw[vel] (O.east) -- ++(1.0,0);
+\node[font=\footnotesize] at (2.3,2.52) {$v_0^O$};
+% candidates of O (FCP, same lane; arrow length ~ distance travelled)
+\draw[cand] (3.05,2.43) -- (7.0,2.43) node[right,font=\scriptsize,text=black] {$A$};
+\draw[cand] (3.05,2.25) -- (5.9,2.25) node[right,font=\scriptsize,text=black] {$C$};
+\draw[cand] (3.05,2.07) -- (4.8,2.07) node[right,font=\scriptsize,text=black] {$D$};
+\draw[vel] (E.east) -- ++(0.9,0);
+\node[font=\footnotesize] at (5.55,1.62) {$v_0^E$};
+% candidates of E
+\draw[cand] (6.25,1.43) .. controls (7.4,1.43) and (7.6,2.17) .. (9.4,2.17) node[right,font=\scriptsize,text=black] {$L$};
+\draw[cand] (6.25,1.27) .. controls (7.4,1.27) and (7.6,0.53) .. (9.4,0.53) node[right,font=\scriptsize,text=black] {$R$};
+\draw[cand] (6.25,1.35) -- (10.9,1.35) node[right,font=\scriptsize,text=black] {$K$};
+% V2V
+\draw[{Latex[length=1.6mm]}-{Latex[length=1.6mm]},dotted,line width=0.8pt] (O.south east) -- node[pos=0.4,below left=-1pt,font=\scriptsize] {V2V} (E.north west);
+% turn
+\draw[vel,draw=black!60] (15.2,2.25) -- (15.6,2.25) arc (-90:0:0.4) node[above,font=\scriptsize,text=black,align=center] {left turn at\\ $p_x=D_{\mathrm{turn}}$\\ (off figure)};
+% dimensions (centre to centre)
+\draw[black!40] (O.south) ++(0,-0.02) -- (1.4,-0.75);
+\draw[dim] (1.4,-0.55) -- node[below,font=\footnotesize] {$D_O$} (4.6,-0.55);
+\draw[black!40] (E.south) -- (4.6,-0.75);
+\draw[black!40] (S.south) -- (12.9,-0.75);
+\draw[dim] (4.6,-0.55) -- node[below,font=\footnotesize] {$D_{\mathrm{obs}}$} (12.9,-0.55);
+% axes
+\draw[-{Latex[length=1.8mm]}] (0.3,-1.1) -- ++(0.7,0) node[right,font=\footnotesize] {$x$};
+\draw[-{Latex[length=1.8mm]}] (0.3,-1.1) -- ++(0,0.5) node[above,font=\footnotesize] {$y$};
+\end{tikzpicture}
+\caption{Scene at $t=0$ (top view, not to scale). Dashed: candidates of $E$ (OAP: $L$, $R$, $K$) and of $O$ (FCP: $A$, $C$, $D$, all in lane~1; arrow length suggests the distance travelled). Distances are between vehicle centres.}
+\label{fig:scene}
+\end{figure}
+
+\section*{2. Initial State and Parameters}
+At $t=0$ every vehicle has heading $\psi=0$ and $v_y=0$.
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}llX>{\raggedright\arraybackslash}p{5.3cm}@{}}
+\toprule
+Symbol & Default & Meaning & Basis \\ \midrule
+$v_0^E$ & $30\,\mathrm{m/s}$ & $E$: $p_{x,0}^E=0$, $p_{y,0}^E=\pyl{2}$, $v_{x,0}^E=v_0^E$ & Highway cruising \\ % config: TODO
+$D_O,\ v_0^O$ & $100\,\mathrm{m},\ 35\,\mathrm{m/s}$ & $O$: $p_{x,0}^O=-D_O$, $p_{y,0}^O=\pyl{1}$, $v_{x,0}^O=v_0^O$ & $D_O$ arbitrary; $v_0^O$ slight speeding \\ % config: TODO
+$D_{\mathrm{obs}}$ & $400\,\mathrm{m}$ & $S$: $p_{x,0}^{\mathrm{obs}}=D_{\mathrm{obs}}$, $p_y^{\mathrm{obs}}=\pyl{2}$ & $S$ does not constrain the first decision of $E$ (Sec.~3) \\ % config: TODO (D_acc in the v3 prompt)
+$v_x^{\mathrm{obs}}$ & $0\,\mathrm{m/s}$ & $S$: constant speed, $v_x^{\mathrm{obs}}\ge0$ & Stopped in this scene; set in config \\ % config: TODO
+$D_{\mathrm{turn}}$ & $2000\,\mathrm{m}$ & Left-turn point; sets $p_y^{\mathrm{des},E}$ only (Sec.~3) & Arbitrary \\ % config: TODO
+$W_{\mathrm{lane}}$ & $3.6\,\mathrm{m}$ & Lane width & Survey \\ % config: TODO
+$L_E,\ L_O,\ L_S$ & $5\,\mathrm{m}$ & Vehicle lengths & Survey \\ % config: TODO
+$W_E,\ W_O,\ W_S$ & $2\,\mathrm{m}$ & Vehicle widths & Survey \\ % config: TODO
+$v_x^{\max}$ & $40\,\mathrm{m/s}$ & FCP hard speed bound, both vehicles (\texttt{fcp.tex}) & Not a legal limit; leaves room for $O$ to accelerate \\ % config: TODO
+$v_x^{\mathrm{steady}}$ & $30\,\mathrm{m/s}$ & OAP cruising speed and lane-keeping speed bound; only $E$ plans in OAP here & Legal limit \\ % config: TODO
+$T_{\mathrm{sim}}$ & $15\,\mathrm{s}$ & Length of one run & Long enough to see the whole maneuver; set in config \\ % config: TODO
+\bottomrule
+\end{tabularx}
+\end{center}
+$S$ is the single non-communicating obstacle: index $j=S$ in \texttt{ocp\_lane\_change.tex} ($p_{x,0}^{(S)}$, $v_x^{(S)}$, $L_S$) and superscript $\mathrm{obs}$ in \texttt{ocp\_lane\_keeping.tex}. Both documents predict it at constant velocity, so in this scene the prediction is exact.
+
+\newpage
+\section*{3. How the Modules See the Scene}
+\begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
+\item \textbf{Current lane and ``ahead''.} A vehicle's current lane is the lane whose centre is nearest to its $p_y$, and $p_y^{\mathrm{cen}}$ is that centre; $E$ becomes a lane-1 vehicle once $p_y^E>W_{\mathrm{lane}}/2$. A non-communicating vehicle is \emph{ahead} (OAP switch) only if it is in the same current lane with a larger $p_x$. $O$ learns of $E$'s lane change from the shared trajectories (V2V), not by perception.
+\item At $t=0$, $E$ has $S$ ahead, so it plans in OAP, $\mathcal I_E=\{L,R,K\}$, with $p_y^{\mathrm{cen}}=\pyl{2}$, $p_y^{\mathrm{left}}=\pyl{1}$, $p_y^{\mathrm{right}}=\pyl{3}$. $O$ has nothing ahead in lane~1, so it plans in FCP, $\mathcal I_O=\{A,C,D\}$; $A$ is feasible only if $\Delta v_A\le v_x^{\max}-v_0^O=5\,\mathrm{m/s}$ ($\Delta v_A$: TODO(team)). The pair is FCP--OAP with $3\times3=9$ combinations (\texttt{cooperative\_decision\_making.tex}).
+\item Once $E$ is in lane~1 it has nothing ahead, so it plans in FCP and the pair becomes FCP--FCP.
+\item Lane-preference costs of $E$ at the end of each candidate: $C_{\mathrm{lane}}\le\epsilon_y$ ($L$), $W_{\mathrm{lane}}$ ($K$), $2W_{\mathrm{lane}}$ ($R$).
+\item $D_{\mathrm{turn}}$ enters only through $p_y^{\mathrm{des},E}$. It is beyond the run ($D_{\mathrm{turn}}/v_0^E\approx67\,\mathrm{s}>T_{\mathrm{sim}}$), so reaching lane~1 by $D_{\mathrm{turn}}$ is not checked.
+\item $E$ closes on $S$ at $v_0^E-v_x^{\mathrm{obs}}$; the scene needs $v_x^{\mathrm{obs}}<v_0^E$, otherwise $E$ never reaches $S$.
+\item With the defaults $S$ is $D_{\mathrm{obs}}/(v_0^E-v_x^{\mathrm{obs}})\approx13.3\,\mathrm{s}$ ahead of $E$, about $2.7$ times the horizon $Nh=5\,\mathrm{s}$. At $t=0$ the overlap windows $\mathcal K_S$ of $L$ and $R$ are empty, and the terminal braking constraint of $K$ holds at constant speed if $(v_0^E)^2\le2a_x^{\mathrm{soft}}(D_{\mathrm{obs}}-v_0^ENh-d_{\mathrm{safe}})$, i.e.\ $a_x^{\mathrm{soft}}\ge1.92\,\mathrm{m/s^2}$ for $d_{\mathrm{safe}}\le15\,\mathrm{m}$. Then the first decision is made before $S$ constrains any candidate of $E$. Value of $a_x^{\mathrm{soft}}$: TODO(team).
+\end{itemize}
+
+\section*{4. Expected Behavior and Checks}
+\begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
+\item \textbf{[Hypothesis]} With the defaults, $E$ changes to lane~1 ahead of $O$, and $O$ selects $D$ before the gap closes; $E$ never selects $R$. \emph{Experiment:} one run with the QP planners, logging the selected pair at every cycle and the first time $O$ selects $D$.
+\item \textbf{[Hypothesis]} When $E$ enters lane~1 its lateral reference jumps from $p_y\approx W_{\mathrm{lane}}/2$ to the lane-1 centre (FCP fixes $p_y$ at the lane centre). By Appendix (A.1) the initial lateral acceleration is at most about $2e/T_p^2\approx6.7\,\mathrm{m/s^2}$ ($e=W_{\mathrm{lane}}/2$, $T_p=0.73\,\mathrm{s}$, zero heading); $E$'s heading toward lane~1 lowers it. \emph{Experiment:} log $E$'s lateral acceleration around the crossing in the default run. Gate: TODO(team).
+\item \textbf{[Hypothesis]} For $W_{\mathrm{lane}}/2<p_y^E<(W_E+W_S)/2=2\,\mathrm{m}$, $E$ is a lane-1 vehicle (FCP, $S$ not considered) but still overlaps $S$ laterally. With the defaults $E$ crosses long before it reaches $S$. \emph{Experiment:} log $p_x^S-p_x^E$ at the crossing. Randomized runs: TODO(team).
+\item \textbf{[Commitment]} No contact between any two of $E$, $O$, $S$ during the run, judged on the driven states with the rectangles of \texttt{cooperative\_decision\_making.tex} at $m_x=m_y=0$. \emph{Check:} per-run test; gate values for the margins TODO(team).
+\item \textbf{[Commitment]} The same configuration gives the same selected pairs and states in two runs. \emph{Check:} reproducibility test.
+\item Not in this scenario: road curvature, other traffic, lane changes of $O$ or $S$, acceleration of $S$, communication delay, estimation error.
+\end{itemize}
+\textbf{Open items (team):}
+\begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
+\item Range of ``ahead'' for the OAP switch: Sec.~3 assumes no limit ($S$ counts at $D_{\mathrm{obs}}$).
+\item $E$ starts at $v_x^{\mathrm{steady}}$, and the lane-keeping QP bounds $v_{x,0}$, which comes from the measured state. A measured speed slightly above $v_x^{\mathrm{steady}}$ (tracking or rounding error) makes $K$ infeasible in that cycle. TODO(team).
+\item The earlier scene had a yield speed of $20\,\mathrm{m/s}$ for $O$. The $D$ candidate of FCP targets $v_{x,0}^O-\Delta v_D$ relative to the current speed, so after replanning there is no fixed yield speed. Decide whether $D$ needs an absolute floor.
+\item Initial-condition randomization: ranges and number of runs (each run counts as one episode).
+\end{itemize}
+\end{document}

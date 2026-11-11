@@ -11,7 +11,9 @@ the pair is selected cooperatively from exchanged trajectories and costs.
   - `fcp.tex`: free-cruise planning (QP)
   - `ocp_lane_change.tex`: lane-change trajectory optimization (QP)
   - `ocp_lane_keeping.tex`: lane-keeping trajectory optimization (QCQP/SOCP)
-  - `controller_pure_pursuit.tex`: tracking controller (pure pursuit + feedforward/PD)
+  - `controller.tex`: tracking controller (pure pursuit + feedforward/PD)
+  - `scenario.tex`: three-lane scene, initial states, default parameters, expected behavior
+  - `simulation.tex` : To Be Done
 - `src/coop/`: Implementation (`configs/v3.toml` holds the default configuration)
 - `tests/`: Tests
 - `notes/decisions_log.md`: Log of decisions made in code

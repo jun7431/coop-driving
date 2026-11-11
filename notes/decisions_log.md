@@ -275,3 +275,26 @@
 | 로그 상태 열은 (p_x, p_y, ψ, v) 4개 유지. v_x, v_y는 기록하지 않음 | `simulation.py:astuple_state` | AI-provisional: 출력 형식 유지 | 해당 없음 |
 | contact: ψ만큼 회전한 L_i × W_i 사각형의 분리축 검사. 맞닿음(경계 일치)도 contact로 셈(기존 `<=` 규칙 유지) | `scene.py:contacts, bodies_overlap` | AI-provisional | 미반영 |
 | `boxes_touch`(축 정렬 검사)는 더 이상 쓰이지 않지만 공개 함수라 남겨 둠 | `scene.py:boxes_touch` | AI-provisional | 해당 없음 |
+
+## 시각화: 차체를 실제 비율로 표시 (2026-11-11)
+
+원인: 차량 크기 값은 docs대로(L=5 m, W=2 m) 들어가 있었으나, GIF 축이 가로 2.4 px/m, 세로 12.1 px/m로 세로가 5배 확대되어 있어 5×2 m 차체가 화면에서 가로 12 px × 세로 24 px로 그려졌음. 시뮬레이션·검사 결과와는 무관한 표시 문제.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| episode.gif, candidates.gif를 두 단으로 구성. 위: 기존 개요(300 m 구간, 횡축 확대, 궤적·후보 표시, 차량은 원형 위치 마커). 아래: 실제 비율(1:1 축) 150 m 구간(E 뒤 110 m, 앞 40 m), 차체는 L×W 사각형을 ψ만큼 회전해 표시(접촉 검사와 같은 `scene.body_corners` 사용), 추종 중인 계획은 점선 | `viz.py:_animate/_body` | AI-provisional: 표현 방식 | 해당 없음 |
+| scene.png는 횡축 확대 그림이므로 차체를 그리지 않음. 차체처럼 보이던 사각 마커를 원형 위치 마커로 바꾸고 축 라벨에 축척이 아님을 표기 | `viz.py:_point/render_scene` | AI-provisional: 표현 방식 | 해당 없음 |
+| GIF 크기 810×234 → 1200×404(candidates는 1200×424) px. 구간·크기는 `viz.py` 상단 상수로 둠 | `viz.py` | AI-provisional | 해당 없음 |
+
+## 시각화: GIF 디자인 정리, 개요에도 차체 사각형 (2026-11-11)
+
+요청: 위(전체)·아래(확대) 두 단 구성은 유지하고 디자인을 다듬을 것, 위에도 축척대로 사각형을 그릴 것. 시뮬레이션·검사 결과와 무관한 표시 변경.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 개요(위)에서도 E, O, S를 원형 마커 대신 L×W 사각형(ψ 회전, `scene.body_corners`)으로 그림. 좌표는 축 단위 그대로이므로 횡축이 확대된(기본 설정에서 ×3.6) 개요에서는 세로로 길어 보임. 확대 배율은 패널 제목에 표기 | `viz.py:_bodies/_animate` | team(요청) / AI-provisional: "축척대로"를 "축 단위 그대로"로 해석 | 해당 없음 |
+| 제목 줄을 헤더로 분리: 시각, 차량별 모드·선택 후보(Fallback이면 굵게 Fallback). candidates.gif는 둘째 줄에 후보별 비용(선택은 굵게, infeasible은 글자로 표기). 기존 `*`, `x` 표기는 없앰 | `viz.py:_header/_cost_slot` | AI-provisional: 표현 방식 | 해당 없음 |
+| 패널 제목(Overview / Close-up)과 선 범례를 패널 위에 두고, 개요 아래쪽 여백에 확대 구간을 표시 | `viz.py:_panel_title/_closeup_bracket` | AI-provisional: 표현 방식 | 해당 없음 |
+| 후보 끝점 라벨은 테두리 칩(선택은 채움). 겹칠 때만 위아래로 옮기고 선택 라벨은 끝점에 둠 | `viz.py:_chips` | AI-provisional: 표현 방식 | 해당 없음 |
+| candidates.gif 확대 패널의 추종 계획은 선택 후보와 같은 실선. Fallback cycle은 후보가 기록되어 있어도 추종 중인 Fallback 참조를 두 패널에 점선으로 그림(이전: 후보 기록이 없는 cycle에서만) | `viz.py:render_candidates_gif` | AI-provisional: 표현 방식 | 해당 없음 |
+| 도로 색·차선 표기, 글자 크기 단계, 제목 굵기를 공통 스타일로 조정(scene/states/decisions.png에도 적용). 글꼴은 DejaVu Sans 유지(matplotlib 내장, 환경과 무관하게 같은 결과). GIF 크기 1200×446(candidates 1200×476) px | `viz.py:_style/_road` | AI-provisional | 해당 없음 |

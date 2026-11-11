@@ -7,7 +7,6 @@ h / dt_sim simulation steps. Contact and road departure are recorded only.
 from __future__ import annotations
 
 import json
-import math
 import time as wallclock
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -34,7 +33,7 @@ from .scene import (
     road_departures,
     sample_scene,
 )
-from .vehicle import physical_inputs, step_obstacle, step_vehicle
+from .vehicle import step_obstacle, step_vehicle
 
 VEHICLES = ("E", "O")
 
@@ -46,7 +45,7 @@ class StepLog:
     E: list = field(default_factory=list)            # (p_x, p_y, psi, v)
     O: list = field(default_factory=list)
     S: list = field(default_factory=list)            # (p_x, p_y, v_x)
-    command_raw: list = field(default_factory=list)  # (vehicle, [a, kappa]) before clipping
+    command_raw: list = field(default_factory=list)  # (vehicle, [a, delta]) before clipping
     command_clipped: list = field(default_factory=list)
     contact: list = field(default_factory=list)      # (E-O, E-S, O-S) per state
     road_departure: list = field(default_factory=list)  # (E, O) per state
@@ -103,8 +102,9 @@ class Planners:
     def plan(self, name: str, state: VehicleState, obstacles) -> tuple[Mode, list[Candidate]]:
         """Step 3 of simulation.tex: every candidate starts from the measured state."""
         scene = self.config.scene
-        p_x0, v_x0 = state.p_x, state.v * math.cos(state.psi)
-        p_y0, v_y0 = state.p_y, state.v * math.sin(state.psi)
+        # The QP initial values are the measured centre velocity (controller.tex Sec. 3).
+        p_x0, v_x0 = state.p_x, state.v_x
+        p_y0, v_y0 = state.p_y, state.v_y
         p_cen = scene.lane_center(current_lane(p_y0, scene))
         p_des = scene.lane_center(getattr(scene, f"preferred_lane_{name}"))
         mode = planning_mode(state, obstacles, scene)
@@ -214,7 +214,7 @@ def run_simulation(config: Config, clock=wallclock.perf_counter) -> SimulationRe
         if fallback_centre is not None:
             # Team Q9: the Fallback reference is rebuilt from the measured state every cycle.
             timed = {n: TimedTrajectory(t_m, fallback_trajectory(
-                states[n].p_x, states[n].v * math.cos(states[n].psi), fallback_centre[n], P))
+                states[n].p_x, states[n].v_x, fallback_centre[n], P))
                 for n in VEHICLES}
         cycles.append(record)
         cycle_candidates.append({n: plans[n].candidates for n in VEHICLES} if "candidates" in record
@@ -225,11 +225,11 @@ def run_simulation(config: Config, clock=wallclock.perf_counter) -> SimulationRe
             raw, clipped, nxt = [], [], {}
             for n in VEHICLES:
                 state = getattr(world, n)
-                command = control(state, t, timed[n], ctrl)
-                a, kappa = physical_inputs(command.u, ctrl)
-                raw.append((command.a, command.kappa))
-                clipped.append((a, kappa))
-                nxt[n] = step_vehicle(state, a, kappa, scene.dt_sim, scene.v_max)
+                command = control(state, t, timed[n], ctrl, config.vehicle)
+                a, delta = command.u
+                raw.append((command.a, command.delta))
+                clipped.append((float(a), float(delta)))
+                nxt[n] = step_vehicle(state, float(a), float(delta), scene.dt_sim, scene.v_max, config.vehicle)
             world = WorldState(round((m * steps_per_cycle + i + 1) * scene.dt_sim, 12), nxt["E"], nxt["O"],
                                step_obstacle(world.S, scene.dt_sim))
             log.command_raw.append(raw)

@@ -1,6 +1,7 @@
 """Scene of scenario.tex: initial states, current lane, "ahead", planning mode, run checks."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from enum import Enum
 
@@ -11,11 +12,25 @@ from .config import Config, SceneConfig
 
 @dataclass(frozen=True)
 class VehicleState:
-    """Measured state of a communicating vehicle (controller.tex Sec. 1)."""
+    """Measured state of a communicating vehicle (controller.tex Sec. 1): centre
+    position, heading, rear-axle speed v and centre velocity (v_x, v_y).
+
+    If (v_x, v_y) is omitted it is the centre velocity at delta = 0, v (cos psi, sin psi),
+    as at t = 0 (simulation.tex Sec. 2). The bicycle model always sets both.
+    """
     p_x: float
     p_y: float
     psi: float
     v: float
+    v_x: float | None = None
+    v_y: float | None = None
+
+    def __post_init__(self):
+        if (self.v_x is None) != (self.v_y is None):
+            raise ValueError("v_x and v_y must be given together")
+        if self.v_x is None:
+            object.__setattr__(self, "v_x", self.v * math.cos(self.psi))
+            object.__setattr__(self, "v_y", self.v * math.sin(self.psi))
 
 
 @dataclass(frozen=True)
@@ -116,16 +131,43 @@ def boxes_touch(p_a, p_b, dim_a: Dimensions, dim_b: Dimensions,
             and abs(p_a[1] - p_b[1]) <= (dim_a.width + dim_b.width) / 2 + margin_y)
 
 
+def body_corners(p_x: float, p_y: float, psi: float, dim: Dimensions) -> np.ndarray:
+    """Corners of the L x W body rectangle centred at (p_x, p_y), rotated by psi."""
+    c, s = math.cos(psi), math.sin(psi)
+    half = np.array([[1, 1], [-1, 1], [-1, -1], [1, -1]]) * (dim.length / 2, dim.width / 2)
+    return np.array([p_x, p_y]) + half @ np.array([[c, s], [-s, c]])
+
+
+def bodies_overlap(corners_a: np.ndarray, corners_b: np.ndarray) -> bool:
+    """Separating-axis test for two rectangles; touching counts as overlap."""
+    for corners in (corners_a, corners_b):
+        for edge in (corners[1] - corners[0], corners[2] - corners[1]):
+            axis = np.array([-edge[1], edge[0]])
+            pa, pb = corners_a @ axis, corners_b @ axis
+            if pa.max() < pb.min() or pb.max() < pa.min():
+                return False
+    return True
+
+
 def contacts(world: WorldState, scene: SceneConfig) -> list[tuple[str, str]]:
-    """simulation.tex Sec. 2: contact check on every pair, m_x = m_y = 0."""
+    """simulation.tex Sec. 2: the L_i x W_i bodies, rotated by psi (psi = 0 for S), overlap."""
     dims = dimensions(scene)
-    positions = {name: (getattr(world, name).p_x, getattr(world, name).p_y) for name in "EOS"}
+    corners = {name: body_corners(getattr(world, name).p_x,
+                                  getattr(world, name).p_y,
+                                  0.0 if name == "S" else getattr(world, name).psi, dims[name])
+               for name in "EOS"}
     pairs = (("E", "O"), ("E", "S"), ("O", "S"))
-    return [(a, b) for a, b in pairs if boxes_touch(positions[a], positions[b], dims[a], dims[b])]
+    return [(a, b) for a, b in pairs if bodies_overlap(corners[a], corners[b])]
 
 
 def road_departures(world: WorldState, scene: SceneConfig) -> list[str]:
-    """simulation.tex Sec. 2 [Provisional]: |p_y| > 3/2 W_lane - W/2, heading ignored."""
+    """simulation.tex Sec. 2 [Provisional]: a body corner is beyond the road edge,
+    |p_y| + (L |sin psi| + W cos psi) / 2 > 3/2 W_lane."""
     dims = dimensions(scene)
-    return [name for name in "EO"
-            if abs(getattr(world, name).p_y) > 1.5 * scene.W_lane - dims[name].width / 2]
+    departed = []
+    for name in "EO":
+        state, dim = getattr(world, name), dims[name]
+        reach = 0.5 * (dim.length * abs(math.sin(state.psi)) + dim.width * math.cos(state.psi))
+        if abs(state.p_y) + reach > 1.5 * scene.W_lane:
+            departed.append(name)
+    return departed

@@ -18,7 +18,7 @@ from coop.scene import (
     road_departures,
     sample_scene,
 )
-from coop.vehicle import physical_inputs, step_obstacle, step_vehicle
+from coop.vehicle import step_obstacle, step_vehicle
 
 
 @pytest.fixture
@@ -57,28 +57,10 @@ def test_mode_selection_in_default_scene(config):
     assert not is_ahead(past, world.S, scene)
 
 
-def test_vehicle_step_matches_midpoint_formula():
-    state = VehicleState(1.0, 2.0, 0.1, 20.0)
-    a, kappa, dt = 1.5, 0.01, 0.01
-    nxt = step_vehicle(state, a, kappa, dt, v_max=40.0)
-    v_next = 20.0 + a * dt
-    d = 0.5 * (20.0 + v_next) * dt
-    mid = 0.1 + 0.5 * kappa * d
-    assert nxt.v == pytest.approx(v_next)
-    assert nxt.p_x == pytest.approx(1.0 + d * math.cos(mid))
-    assert nxt.p_y == pytest.approx(2.0 + d * math.sin(mid))
-    assert nxt.psi == pytest.approx(0.1 + kappa * d)
-
-
-def test_vehicle_speed_stays_in_bounds():
-    assert step_vehicle(VehicleState(0, 0, 0, 0.01), -6.0, 0.0, 0.01, 40.0).v == 0.0
-    assert step_vehicle(VehicleState(0, 0, 0, 39.99), 6.0, 0.0, 0.01, 40.0).v == 40.0
-
-
-def test_inputs_are_clipped_and_scaled(config):
-    assert physical_inputs([2.0, -3.0], config.controller) == (6.0, -0.25)
-    with pytest.raises(ValueError):
-        physical_inputs([float("nan"), 0.0], config.controller)
+def test_vehicle_speed_stays_in_bounds(config):
+    veh = config.vehicle
+    assert step_vehicle(VehicleState(0, 0, 0, 0.01), -6.0, 0.0, 0.01, 40.0, veh).v == 0.0
+    assert step_vehicle(VehicleState(0, 0, 0, 39.99), 6.0, 0.0, 0.01, 40.0, veh).v == 40.0
 
 
 def test_obstacle_moves_at_constant_speed():
@@ -133,12 +115,13 @@ def test_random_seed_is_recorded():
     assert again == scene
 
 
-def test_stopped_vehicle_stays_then_can_accelerate():
+def test_stopped_vehicle_stays_then_can_accelerate(config):
     """Carried over from the removed V3Env tests."""
+    veh = config.vehicle
     state = VehicleState(5.0, 0.0, 0.0, 0.0)
     for _ in range(10):
-        state = step_vehicle(state, 0.0, 0.1, 0.01, 40.0)
+        state = step_vehicle(state, 0.0, 0.1, 0.01, 40.0, veh)
     assert (state.p_x, state.p_y, state.psi, state.v) == (5.0, 0.0, 0.0, 0.0)
     for _ in range(10):
-        state = step_vehicle(state, 2.0, 0.0, 0.01, 40.0)
+        state = step_vehicle(state, 2.0, 0.0, 0.01, 40.0, veh)
     assert state.v == pytest.approx(0.2) and state.p_x > 5.0

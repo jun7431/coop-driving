@@ -10,9 +10,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .config import ControllerConfig
+from .config import ControllerConfig, VehicleConfig
 from .planners.common import Trajectory
 from .scene import VehicleState
+from .vehicle import physical_inputs, rear_axle
 
 
 @dataclass(frozen=True)
@@ -24,9 +25,9 @@ class TimedTrajectory:
 
 @dataclass(frozen=True)
 class Command:
-    a: float          # physical command before clipping [m/s^2]
-    kappa: float      # physical command before clipping [1/m]
-    u: np.ndarray     # normalized and clipped simulator input (controller.tex Sec. 4)
+    a: float          # acceleration command before clipping [m/s^2]
+    delta: float      # steering command, limited to +-delta_lim (Sec. 2) [rad]
+    u: np.ndarray     # input after the limits of Sec. 4: (clip(a), delta)
 
 
 class Polyline:
@@ -68,17 +69,26 @@ def lookahead(v: float, config: ControllerConfig) -> float:
     return float(np.clip(config.pp_base + config.pp_time * v, config.pp_min, config.pp_max))
 
 
-def pure_pursuit(state: VehicleState, path: Polyline, config: ControllerConfig) -> float:
-    """Sec. 2: curvature of the circle through p along psi that reaches the lookahead point."""
-    p = np.array([state.p_x, state.p_y])
-    g = path.at(path.project(p) + lookahead(state.v, config))
-    dx, dy = g - p
+def steering_limit(v: float, config: ControllerConfig, vehicle: VehicleConfig) -> float:
+    """Sec. 2: delta_lim = min(delta_max, arctan(L a_y_lim / v^2)); delta_max at v = 0."""
+    v_sq = v * v                 # may underflow to 0 for a tiny positive speed
+    if v_sq == 0.0:
+        return config.delta_max
+    return min(config.delta_max, math.atan(vehicle.wheelbase * config.a_y_lim / v_sq))
+
+
+def pure_pursuit(state: VehicleState, path: Polyline, config: ControllerConfig,
+                 vehicle: VehicleConfig) -> float:
+    """Sec. 2: steering angle that drives the rear axle on the circle through p^r
+    along psi that reaches the lookahead point."""
+    p_r = np.array(rear_axle(state, vehicle))
+    g = path.at(path.project(p_r) + lookahead(state.v, config))
+    dx, dy = g - p_r
     distance_sq = dx * dx + dy * dy
     y_g = -math.sin(state.psi) * dx + math.cos(state.psi) * dy
-    kappa = 2.0 * y_g / distance_sq if distance_sq > 0.0 else 0.0
-    v_sq = state.v ** 2          # may underflow to 0 for a tiny positive speed
-    kappa_max = config.curv_scale if v_sq == 0.0 else min(config.curv_scale, config.a_y_lim / v_sq)
-    return float(np.clip(kappa, -kappa_max, kappa_max))
+    delta = math.atan(2.0 * vehicle.wheelbase * y_g / distance_sq) if distance_sq > 0.0 else 0.0
+    limit = steering_limit(state.v, config, vehicle)
+    return float(np.clip(delta, -limit, limit))
 
 
 def longitudinal_reference(selected: TimedTrajectory, t: float) -> tuple[float, float, float]:
@@ -94,11 +104,11 @@ def longitudinal_reference(selected: TimedTrajectory, t: float) -> tuple[float, 
     return T.p_x[k] + T.v_x[k] * tau + 0.5 * a * tau * tau, T.v_x[k] + a * tau, a
 
 
-def control(state: VehicleState, t: float, selected: TimedTrajectory, config: ControllerConfig) -> Command:
+def control(state: VehicleState, t: float, selected: TimedTrajectory, config: ControllerConfig,
+            vehicle: VehicleConfig) -> Command:
     T = selected.trajectory
-    kappa = pure_pursuit(state, Polyline(np.column_stack((T.p_x, T.p_y))), config)
+    delta = pure_pursuit(state, Polyline(np.column_stack((T.p_x, T.p_y))), config, vehicle)
     p_ref, v_ref, a_ref = longitudinal_reference(selected, t)
-    a = (a_ref + config.speed_kp * (v_ref - state.v * math.cos(state.psi))
-         + config.position_kp * (p_ref - state.p_x))
-    u = np.clip([a / config.accel_scale, kappa / config.curv_scale], -1.0, 1.0)
-    return Command(float(a), float(kappa), u)
+    # Sec. 3: both errors along x; v_x is the measured centre velocity.
+    a = a_ref + config.speed_kp * (v_ref - state.v_x) + config.position_kp * (p_ref - state.p_x)
+    return Command(float(a), delta, np.array(physical_inputs(float(a), delta, config)))

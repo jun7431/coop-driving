@@ -1,7 +1,7 @@
 """Figures of a closed-loop run, drawn from the saved outputs (steps.npz, cycles.json).
 
 scene.png      driven paths of E and O on the three-lane road (lateral axis exaggerated)
-states.png     p_y, v and the commands (a, kappa) of E and O over time
+states.png     p_y, v and the commands (a, delta) of E and O over time
 decisions.png  per-cycle mode and selected candidate of E and O, Fallback and ties
 compute_time.png per-cycle planning + selection time of E and O against the time budget
 episode.gif    top view following E, with the trajectory each vehicle tracks (optional)
@@ -117,7 +117,7 @@ def render_states(out: Path):
         ("p_y [m]", lambda i, n: (t, steps[n][:, 1])),
         ("v [m/s]", lambda i, n: (t, steps[n][:, 3])),
         ("a command [m/s²]", lambda i, n: (tc, steps["command_clipped"][:, i, 0])),
-        ("κ command [1/m]", lambda i, n: (tc, steps["command_clipped"][:, i, 1])),
+        ("δ command [rad]", lambda i, n: (tc, steps["command_clipped"][:, i, 1])),
     ]
     with _style():
         fig, axes = plt.subplots(len(panels), 1, figsize=(10, 8), sharex=True)

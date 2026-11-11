@@ -83,9 +83,9 @@ def test_kept_trajectory_keeps_its_own_start_time(monkeypatch):
     captured = []
     control = sim.control
 
-    def spy(state, t, timed, ctrl):
+    def spy(state, t, timed, ctrl, vehicle):
         captured.append((t, timed.t0))
-        return control(state, t, timed, ctrl)
+        return control(state, t, timed, ctrl, vehicle)
 
     monkeypatch.setattr(sim, "control", spy)
     kept = run_with_delays(monkeypatch, ["scene.T_sim=0.4"],

@@ -261,3 +261,17 @@
 | 시각화: deadline 초과 cycle은 제목에 "deadline missed: previous pair kept", decisions.png는 이전 쌍을 이어서 표시, candidates.gif는 선택 쌍 강조 없이 추종 중인 이전 궤적을 점선으로 표시 | `viz.py:_applied_pair`, `_status` | AI-provisional: 표현 방식 | 해당 없음 |
 | 계산 시간 그래프 `compute_time.png`를 기본 출력에 추가(새 CLI 옵션 없음): cycle별 E·O 계산 시간(계획+선택, ms)을 cycle 동안 일정한 계단선으로, budget을 점선으로, deadline 초과 cycle을 점으로, Fallback 구간을 음영으로 표시. 제목에 최대 시간과 초과 cycle 수 | `viz.py:render_compute_time`, `render_all` | team(요청) / AI-provisional(표현 방식) | 해당 없음 |
 | 실제 계산 시간이 가끔 50 ms를 넘어(pytest 첫 실행에서 t=0 E 64 ms, cycle 90 O 52.7 ms 관측) `test_same_configuration_reproduces_the_run` 등 기본 실행 테스트가 간헐적으로 실패할 수 있음. 설계상 허용된 비결정성(1-b)으로 보고 테스트 수정 없이 커밋 | `tests/test_simulation_loop.py` | team | 해당 없음 |
+
+## 차량 모델: kinematic bicycle (rear axle 기준) 전환 (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| config 변경: `controller.curv_scale` 삭제, `controller.delta_max = 0.5` 추가, 새 `[vehicle]` 테이블에 `wheelbase = 2.8`(L), `l_r = 1.4` | `config.py:ControllerConfig, VehicleConfig`, `configs/v3.toml` | team(추천안 승인) | `controller.tex` 표의 "config: TODO" 주석은 미갱신 |
+| `delta_max`는 0 < delta_max < π/2(tan δ가 유한해야 함), `wheelbase` > 0, `l_r` ≥ 0만 검사. l_r ≤ L 같은 추가 조건은 두지 않음 | `config.py` | AI-provisional | 미반영 |
+| `VehicleState`에 중심 속도 `v_x`, `v_y` 추가. 생략하면 δ = 0일 때의 값 v(cos ψ, sin ψ)로 채움(t = 0 초기 상태와 같음). 차량 모델은 항상 두 값을 계산해서 넣음 | `scene.py:VehicleState` | AI-provisional: 기존 생성자 호환 | 해당 없음 |
+| 차량 상태는 중심 위치로 저장하고 rear axle은 p − l_r(cos ψ, sin ψ)로 매 step 계산. step 동안 δ 일정 | `vehicle.py:step_vehicle, rear_axle` | AI-provisional: 구현 방식(동작 동일) | 해당 없음 |
+| Fallback 기준 궤적의 초기 속도도 측정 중심 속도 v_x 사용(기존 v cos ψ) | `simulation.py:run_simulation` | AI-provisional: Step 3과 같은 규칙 적용 | 미반영 |
+| 로그의 "before clipping" δ는 δ_lim 적용 후 값(Sec. 2의 명령), "after"는 Sec. 4 적용 후. 기존 κ 로그와 같은 구조 | `simulation.py`, `control.py:Command` | AI-provisional | 미반영 |
+| 로그 상태 열은 (p_x, p_y, ψ, v) 4개 유지. v_x, v_y는 기록하지 않음 | `simulation.py:astuple_state` | AI-provisional: 출력 형식 유지 | 해당 없음 |
+| contact: ψ만큼 회전한 L_i × W_i 사각형의 분리축 검사. 맞닿음(경계 일치)도 contact로 셈(기존 `<=` 규칙 유지) | `scene.py:contacts, bodies_overlap` | AI-provisional | 미반영 |
+| `boxes_touch`(축 정렬 검사)는 더 이상 쓰이지 않지만 공개 함수라 남겨 둠 | `scene.py:boxes_touch` | AI-provisional | 해당 없음 |

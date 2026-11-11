@@ -74,8 +74,12 @@ pp_max = 30.0
 speed_kp = 1.5
 position_kp = 0.5
 accel_scale = 6.0
-curv_scale = 0.25
+delta_max = 0.5          # PROVISIONAL [rad]
 a_y_lim = 3.0
+
+[vehicle]                # simulation.tex Sec. 2, controller.tex Sec. 1 (PROVISIONAL)
+wheelbase = 2.8          # L
+l_r = 1.4                # rear axle to centre
 
 [cost]                   # tuning parameters (simulation.tex Sec. 3); shared by E and O
 w_p = 1.0

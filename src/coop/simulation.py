@@ -42,8 +42,10 @@ VEHICLES = ("E", "O")
 class StepLog:
     """Per-step arrays (simulation.tex Sec. 2, Log). States have one more row than commands."""
     t: list = field(default_factory=list)
-    E: list = field(default_factory=list)            # (p_x, p_y, psi, v)
+    E: list = field(default_factory=list)            # (p_x, p_y, psi, v): centre, heading, rear-axle speed
     O: list = field(default_factory=list)
+    E_vel: list = field(default_factory=list)        # (v_x, v_y): centre velocity
+    O_vel: list = field(default_factory=list)
     S: list = field(default_factory=list)            # (p_x, p_y, v_x)
     command_raw: list = field(default_factory=list)  # (vehicle, [a, delta]) before clipping
     command_clipped: list = field(default_factory=list)
@@ -54,6 +56,8 @@ class StepLog:
         self.t.append(world.t)
         self.E.append(astuple_state(world.E))
         self.O.append(astuple_state(world.O))
+        self.E_vel.append((world.E.v_x, world.E.v_y))
+        self.O_vel.append((world.O.v_x, world.O.v_y))
         self.S.append((world.S.p_x, world.S.p_y, world.S.v_x))
         pairs = contacts(world, config.scene)
         self.contact.append([p in pairs for p in (("E", "O"), ("E", "S"), ("O", "S"))])

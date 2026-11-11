@@ -298,3 +298,20 @@
 | 후보 끝점 라벨은 테두리 칩(선택은 채움). 겹칠 때만 위아래로 옮기고 선택 라벨은 끝점에 둠 | `viz.py:_chips` | AI-provisional: 표현 방식 | 해당 없음 |
 | candidates.gif 확대 패널의 추종 계획은 선택 후보와 같은 실선. Fallback cycle은 후보가 기록되어 있어도 추종 중인 Fallback 참조를 두 패널에 점선으로 그림(이전: 후보 기록이 없는 cycle에서만) | `viz.py:render_candidates_gif` | AI-provisional: 표현 방식 | 해당 없음 |
 | 도로 색·차선 표기, 글자 크기 단계, 제목 굵기를 공통 스타일로 조정(scene/states/decisions.png에도 적용). 글꼴은 DejaVu Sans 유지(matplotlib 내장, 환경과 무관하게 같은 결과). GIF 크기 1200×446(candidates 1200×476) px | `viz.py:_style/_road` | AI-provisional | 해당 없음 |
+
+## origin/main 기준 동기화 후 로컬 작업 재적용 (2026-11-11)
+
+배경: 로컬 main(93e17df와 커밋하지 않은 작업)과 origin/main(805cf44)이 kinematic bicycle 전환을 따로 구현해 갈라짐. 로컬 작업 전체를 `backup/local-bicycle-wip-20261111`(afea4e9)에 보관하고 main을 origin/main에 맞춘 뒤, 원격에 없는 로컬 작업만 다시 적용.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 차량 모델·제어기·config·50 ms budget은 원격 구현을 그대로 사용. 같은 내용을 다르게 구현한 로컬 코드(`BicycleState`/`measure`, `[controller]`의 `wheelbase`·`l_r`, `Command.a_raw`/`delta_raw`)와 그에 맞춘 test_control·test_scene 재작성본은 가져오지 않음 | `vehicle.py`, `control.py`, `config.py`, `simulation.py` | team(원격 기준 선택) | 해당 없음 |
+| 위 두 "시각화" 섹션의 GIF 작업(2단 구성, 헤더, 끝점 칩, L×W 차체 사각형, 공통 스타일)을 원격 `viz.py`에 합침. 원격의 `compute_time.png`와 decisions.png의 이전 쌍 이어 그리기는 그대로 둠 | `viz.py` | team(요청) | 해당 없음 |
+| deadline 초과 cycle의 GIF 표시를 새 헤더에 맞춤: 차량별 선택 자리에 굵게 "previous kept", 그 오른쪽에 "deadline missed: 초과한 차량". candidates.gif는 원격과 같이 선택 강조 없이 추종 중인 이전 궤적을 두 패널에 점선으로 그리고 범례에 "kept previous trajectory" 추가. 원격의 제목 문구("deadline missed: previous pair kept", `_status`)는 헤더로 대체 | `viz.py:_header`, `_applied_pair`, `render_candidates_gif` | AI-provisional: 표현 방식 | 해당 없음 |
+| steps.npz에 중심 속도 배열 `E_vel`, `O_vel`(v_x, v_y) 추가. `E`, `O`의 4열(p_x, p_y, ψ, v)은 그대로. 위 "v_x, v_y는 기록하지 않음" 행을 대체 | `simulation.py:StepLog` | AI-provisional: 로그 형식(로컬 작업 재적용) | 해당 없음 |
+| 테스트 재적용: test_viz.py(새 파일), test_simulation_loop.py 3개(플래너 초기값=측정 중심 속도, 입력 제한, 중심 속도 로그), test_config.py(controller.tex 1절 기본값, 거부되어야 하는 값 5개). `wheelbase`·`l_r`는 원격의 `[vehicle]` 키로 바꿔 씀 | `tests/` | AI-provisional: docs에 있는 성질 확인 | 해당 없음 |
+| 가져오지 않음(backup 브랜치에만 있음): `v3.toml`의 `D_obs = 200`, `v_obs = 10`(scenario.tex 기본값 400, 0과 다른 로컬 값), 로컬 docs 수정본(`Appendix.tex` 포함), 로컬 기록 "차량 모델: unicycle → bicycle (docs)"와 "kinematic bicycle 모델 구현" 섹션 | — | team 확인 필요 | 해당 없음 |
+
+미해결:
+- 명령 로그의 "before clipping" δ가 원격은 δ_lim 적용 후 값, 로컬 구현은 적용 전 값(arctan 결과)이었음. `simulation.tex` 2절 Log 문구만으로는 정해지지 않음. 현재는 원격 방식.
+- 기본 실행 테스트가 실제 계산 시간 때문에 실패함. 이 작업 전 origin/main에서도 같음(전체 실행 5회 모두 1개 또는 4개 실패, test_simulation_loop.py만 실행 3회 중 2회 실패). 원인을 확인한 실행에서는 모두 기본 실행의 cycle 0에서 E의 계산 시간이 63–85 ms로 50 ms를 넘어 t = 0에 Fallback(cause = deadline)으로 들어감(따로 실행하면 cycle 0은 약 21 ms). 전체 실행에서는 `test_same_configuration_reproduces_the_run`의 두 번째 실행에서 발생. 시계를 고정하면 163개 모두 통과.

@@ -117,3 +117,54 @@ def test_outputs_are_written_to_a_new_directory(default_run, tmp_path):
         assert z["E"].shape == default_run.steps.arrays()["E"].shape
     with pytest.raises(FileExistsError):
         save_outputs(default_run, out)
+
+
+def test_planners_start_from_measured_centre_velocity(default_run):
+    """simulation.tex step 3: v_x,0 = v_x and v_y,0 = v_y of the measured state (centre velocity),
+    projected as ocp_lane_keeping.tex / ocp_lane_change.tex state for k = 0."""
+    config = default_run.config
+    P = config.planner
+    a = default_run.steps.arrays()
+    steps = round(P.h / config.scene.dt_sim)
+    checked = 0
+    for cycle in default_run.cycles:
+        if cycle["modes"]["E"] != "OAP":
+            continue
+        v_x, v_y = a["E_vel"][cycle["cycle"] * steps]
+        for cand in cycle["candidates"]["E"]:
+            terms = cand["terms"]
+            if cand["label"] == "K":
+                assert terms["v_x0"] == min(v_x, P.v_x_steady)
+            elif "v_y0" in terms:
+                assert terms["v_y0"] == max(min(v_y, P.v_y_max), -P.v_y_max)
+                checked += 1
+    assert checked > 0
+
+
+def test_commands_respect_input_limits(default_run):
+    """controller.tex Sec. 2 and 4: |delta| <= delta_lim(v), a = clip(a_raw, +-a^scale)."""
+    ctrl, vehicle = default_run.config.controller, default_run.config.vehicle
+    a = default_run.steps.arrays()
+    raw, clipped = a["command_raw"], a["command_clipped"]
+    np.testing.assert_array_equal(clipped[:, :, 0], np.clip(raw[:, :, 0], -ctrl.accel_scale, ctrl.accel_scale))
+    for j, name in enumerate(("E", "O")):
+        v = a[name][:-1, 3]                                    # speed when the command was computed
+        with np.errstate(divide="ignore"):
+            limit = np.minimum(ctrl.delta_max, np.arctan(vehicle.wheelbase * ctrl.a_y_lim / v ** 2))
+        np.testing.assert_array_equal(clipped[:, j, 1], np.clip(raw[:, j, 1], -limit, limit))
+
+
+def test_centre_velocity_is_logged(default_run):
+    """simulation.tex Sec. 2: centre velocity of the bicycle model, (v, 0) at t = 0."""
+    config, a = default_run.config, default_run.steps.arrays()
+    vehicle = config.vehicle
+    for name in ("E", "O"):
+        vel, state = a[f"{name}_vel"], a[name]
+        assert vel.shape == (state.shape[0], 2)
+        assert tuple(vel[0]) == (getattr(config.scene, f"v0_{name}"), 0.0)
+        # |centre velocity| = v sqrt(1 + (l_r tan(delta) / L)^2) >= v.
+        assert np.all(np.hypot(vel[:, 0], vel[:, 1]) >= state[:, 3] - 1e-12)
+        delta = np.r_[0.0, a["command_clipped"][:, 0 if name == "E" else 1, 1]]
+        expected_vy = state[:, 3] * (np.sin(state[:, 2]) + vehicle.l_r / vehicle.wheelbase
+                                     * np.tan(delta) * np.cos(state[:, 2]))
+        np.testing.assert_allclose(vel[:, 1], expected_vy, atol=1e-12)

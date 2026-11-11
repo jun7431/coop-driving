@@ -81,8 +81,7 @@ J_{ij}^{\mathrm{joint}}=J_E^i+J_O^j,\qquad
 \mathcal M=\underset{(i,j)\in\Fset}{\operatorname*{arg\,min}}\;J_{ij}^{\mathrm{joint}}.
 \]
 If $|\mathcal M|=1$, both vehicles select its unique element $(i^*,j^*)$.
-If $|\mathcal M|>1$, the tie-breaking rule remains \textbf{TODO}.
-% TODO: Specify a deterministic tie-breaking rule shared by both vehicles.
+If $|\mathcal M|>1$, follow tie-breaking rule.
 The vehicles execute the first $T_{\mathrm{plan}}$ of their selected trajectories
 before replanning.
 \paragraph{Fallback Mode.}
@@ -95,4 +94,30 @@ p_{y,k}^{ref}=p_y^{cen},
 v_{x,k}^{ref}=
 \max(v_{x,0}-kh a_x^{max},0).
 \]
+
+\section*{4. Tie-Breaking Rule}
+
+If $|\mathcal M|>1$, tie-breaking is applied only among
+the minimum joint-cost pairs in $\mathcal M$.
+
+\textbf{FCP--OAP:}
+The OAP vehicle has priority over the FCP vehicle.
+The preference orders are
+\[
+\mathrm{OAP}: K \succ R \succ L,\qquad
+\mathrm{FCP}: D \succ C \succ A.
+\]
+The OAP candidate is compared first, followed by
+the FCP candidate.
+
+\textbf{FCP--FCP:}
+The preference orders depend on the longitudinal
+positions of the vehicles:
+\[
+\begin{aligned}
+\mathrm{Front}\ (p_x\text{ larger}):&\quad C \succ A \succ D,\\
+\mathrm{Rear}\ (p_x\text{ smaller}):&\quad C \succ D \succ A.
+\end{aligned}
+\]
+Here, $\succ$ denotes higher priority.
 \end{document}

@@ -109,11 +109,4 @@ Reference: current implementation (quintic lane change, cosine-ramp speed profil
 \begin{equation}
 \boxed{\bm u=\clipop\!\left(\left[\frac{a}{a^{\mathrm{scale}}},\ \frac{\kappa}{\kappa^{\mathrm{scale}}}\right],\ -1,\ 1\right)}
 \end{equation}
-\begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
-\item \textbf{[Commitment]} The controller only reads the selected trajectory; it never generates or modifies one. In Fallback Mode ($\mathcal F=\varnothing$, \texttt{cooperative\_decision\_making.tex}) it commands $a=-a_x^{\max}$ and computes $\kappa$ by pure pursuit on the line $p_y=p_y^{\mathrm{cen}}$ (needs $a_x^{\max}\le a^{\mathrm{scale}}$). \emph{Check:} tests TODO (read-only; $\mathcal F=\varnothing$ gives $a=-a_x^{\max}$).
-\item \textbf{[Commitment]} No internal state: the command depends only on $(p_x,p_y,\psi,v)$, $t$ and the selected trajectory ($p_y^{\mathrm{cen}}$ in Fallback Mode). \emph{Check:} test TODO (recorded states replayed in any order give the same commands).
-\item \textbf{[Commitment]} If the trajectory satisfies the QP dynamics of \texttt{fcp.tex} and \texttt{ocp\_lane\_keeping.tex}, $\psi=0$, the vehicle starts on the reference and nothing saturates or disturbs it, the feedforward alone reproduces $(p_{x,k},v_{x,k})$ at every $t_k$, up to rounding. \emph{Check:} test with $k_v=k_p=0$, TODO.
-\item \textbf{[Hypothesis]} The poles of Sec.~3 assume the planner continues from the $k=1$ state of its previous plan; re-solving from the measured state every $0.1\,\mathrm{s}$ resets the error each time. TODO: planner documents.
-\item \textbf{[Hypothesis]} With the provisional gains and lookahead, $\delta_x^E+\delta_x^O\le m_x$ and $\delta_y^E+\delta_y^O\le m_y$ at every $t_k$, so a pair that passes the collision check (planned points, axis-aligned boxes) does not overlap there when driven. Per vehicle, $\delta_x=|p_x(t_k)-p_{x,k}|+\tfrac W2|\sin\psi|$, $\delta_y=|p_y(t_k)-p_{y,k}|+\tfrac L2|\sin\psi|$; the $\psi$ terms come from the heading ($13\,\mathrm{cm}$ at $L=5\,\mathrm{m}$, $\psi=3^\circ$). Only evidence so far: Fig.~\ref{fig:tracking}. Gate values: TODO(team). \emph{Experiment:} per-scene runs on QP trajectories.
-\end{itemize}
 \end{document}

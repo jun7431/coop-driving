@@ -183,3 +183,23 @@ def test_tracking_the_fallback_reference_brakes_at_the_limit(config):
     command = control(VehicleState(0.0, 0.0, 0.0, 30.0), 0.0, TimedTrajectory(0.0, T), config.controller)
     assert command.a == pytest.approx(-config.planner.a_x_max)
     assert command.u[0] == pytest.approx(-config.planner.a_x_max / config.controller.accel_scale)
+
+
+def test_position_feedback_reduces_a_timing_error(config):
+    """Carried over from the removed tracking tests: with k_p = 0 a position error stays
+    (e'' + k_v e' = 0); with k_p > 0 it decays."""
+    T = straight(v=30.0)
+    selected = TimedTrajectory(0.0, T)
+    start = VehicleState(-2.0, 0.0, 0.0, 30.0)                   # 2 m behind, right speed
+
+    def final_error(position_kp):
+        ctrl = replace(config.controller, position_kp=position_kp)
+        state = start
+        for i in range(round(T.N * T.h / config.scene.dt_sim)):
+            command = control(state, i * config.scene.dt_sim, selected, ctrl)
+            a, kappa = physical_inputs(command.u, ctrl)
+            state = step_vehicle(state, a, kappa, config.scene.dt_sim, config.scene.v_max)
+        return abs(T.p_x[-1] - state.p_x)
+
+    assert final_error(0.0) == pytest.approx(2.0, abs=1e-6)
+    assert final_error(config.controller.position_kp) < 0.5 * 2.0

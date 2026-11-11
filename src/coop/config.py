@@ -10,7 +10,7 @@ import tomllib
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
-DEFAULT_CONFIG = Path(__file__).with_name("configs") / "qp.toml"
+DEFAULT_CONFIG = Path(__file__).with_name("configs") / "v3.toml"
 
 
 def _check_types(table: str, obj, skip=()) -> None:

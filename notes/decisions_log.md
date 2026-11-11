@@ -203,3 +203,16 @@
 | OAP–OAP 등 UnsupportedSelection은 실행을 중단(예외 전파), 부분 결과는 저장하지 않음 | `simulation.py:run_simulation` | AI-provisional: Q6 적용 방식 | 해당 없음 |
 | 버그 수정: 매우 작은 속도에서 v²가 0으로 언더플로되어 κ_max 계산이 0으로 나눔 → v²==0이면 κ_scale | `control.py:pure_pursuit` | 구현 오류 수정 | 해당 없음 |
 | Fallback 정지 판정은 v ≤ 1e-9 m/s. 정지 직전 참조가 v_ref=0이 되어 a=−k_v v만 남고 속도가 0에 지수적으로 접근 | `tests/test_simulation_loop.py` | AI-provisional: 판정 허용치 | 팀 확인 필요 |
+
+## docs 기반 QP 스택 구현 — 8단계: 기존 코드 정리, CLI, 시각화 (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 기존 데모 스택 15개 모듈 삭제(planning·replanning·feasibility·tracking·controller·v3_env·v3_rollout·v3_scene 및 시각화 4개, v3_viz) | `src/coop/` | team(승인) | 해당 없음 |
+| 기존 테스트 삭제: test_planning, test_replanning, test_st_viz, test_randomization, test_tracking·test_v3 전체, test_cli의 v3 테스트 6개. 새 테스트로 옮기지 않은 성질 중 "정지 후 재가속", "위치 피드백이 오차를 줄임"은 새로 추가 | `tests/` | team(승인) | 해당 없음 |
+| 기본 config는 `configs/v3.toml`(새 스키마). 전환용 `qp.toml` 삭제 | `configs/v3.toml`, `config.py:DEFAULT_CONFIG` | 계획대로 | 해당 없음 |
+| CLI: `coop check`/`coop simulate`(v3)는 새 config와 폐루프 사용. 옵션은 --config, --set, --out, --gif. `--out`은 새/빈 폴더만 허용(실행 전 검사). UnsupportedSelection이면 종료 코드 1, 출력 없음 | `cli.py` | team(Q7) | 해당 없음 |
+| Kit 경로(`--scenario kit`, `sim/`, test_simulation)는 변경 없이 유지. Kit 영 입력 hook은 삭제된 controller.py에서 cli.py의 `kit_zero_action`으로 옮김 | `cli.py` | team(유지) | 해당 없음 |
+| 시각화는 저장된 출력(steps.npz, cycles.json, metrics.json)만 읽어 scene.png, states.png, decisions.png, episode.gif(--gif) 생성. 색은 검증된 분류 팔레트 1·2번(E 파랑, O 주황), S는 중립 회색 | `viz.py` | AI-provisional: 표현 방식 | 해당 없음 |
+| GIF와 확인용으로 cycle별 추종 계획 궤적을 결과(`planned`)와 steps.npz에 추가 | `simulation.py` | AI-provisional | 해당 없음 |
+| cvxpy "Solution may be inaccurate" 경고는 CLI에서 숨김. 부정확 해 인정 횟수는 metrics.json 요약(`accepted_inaccurate_candidates`)에 기록 | `cli.py` | AI-provisional | 해당 없음 |

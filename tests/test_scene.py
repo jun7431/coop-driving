@@ -131,3 +131,14 @@ def test_random_seed_is_recorded():
     assert isinstance(seed, int)
     again, _ = sample_scene(load_config(["randomization.enabled=true", f"randomization.seed={seed}"]))
     assert again == scene
+
+
+def test_stopped_vehicle_stays_then_can_accelerate():
+    """Carried over from the removed V3Env tests."""
+    state = VehicleState(5.0, 0.0, 0.0, 0.0)
+    for _ in range(10):
+        state = step_vehicle(state, 0.0, 0.1, 0.01, 40.0)
+    assert (state.p_x, state.p_y, state.psi, state.v) == (5.0, 0.0, 0.0, 0.0)
+    for _ in range(10):
+        state = step_vehicle(state, 2.0, 0.0, 0.01, 40.0)
+    assert state.v == pytest.approx(0.2) and state.p_x > 5.0

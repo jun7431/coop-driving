@@ -76,6 +76,7 @@ class SimulationResult:
     cycles: list
     fallback_time: float | None
     wall_time: float
+    planned: np.ndarray        # (cycles, vehicle E/O, k = 0..N, (p_x, p_y)) tracked in each cycle
 
 
 def astuple_state(state: VehicleState) -> tuple:
@@ -138,7 +139,7 @@ def run_simulation(config: Config) -> SimulationResult:
     initial = world
     log = StepLog()
     log.record_state(world, config)
-    cycles, fallback_centre, fallback_time = [], None, None
+    cycles, fallback_centre, fallback_time, planned = [], None, None, []
     for m in range(n_cycles):
         t_m = m * P.h
         states = {"E": world.E, "O": world.O}
@@ -166,6 +167,7 @@ def run_simulation(config: Config) -> SimulationResult:
             selected = {n: fallback_trajectory(states[n].p_x, states[n].v * math.cos(states[n].psi),
                                                fallback_centre[n], P) for n in VEHICLES}
         cycles.append(record)
+        planned.append([np.column_stack((selected[n].p_x, selected[n].p_y)) for n in VEHICLES])
         timed = {n: TimedTrajectory(t_m, selected[n]) for n in VEHICLES}
         for i in range(steps_per_cycle):
             t = t_m + i * scene.dt_sim
@@ -183,7 +185,7 @@ def run_simulation(config: Config) -> SimulationResult:
             log.command_clipped.append(clipped)
             log.record_state(world, config)
     return SimulationResult(config, seed, initial, log, cycles, fallback_time,
-                            wallclock.perf_counter() - started)
+                            wallclock.perf_counter() - started, np.asarray(planned, dtype=float))
 
 
 def summary(result: SimulationResult) -> dict:
@@ -225,4 +227,4 @@ def save_outputs(result: SimulationResult, out: Path) -> None:
                "initial_state": asdict(result.initial), "summary": summary(result)}
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
     (out / "cycles.json").write_text(json.dumps(result.cycles, indent=1))
-    np.savez_compressed(out / "steps.npz", **result.steps.arrays())
+    np.savez_compressed(out / "steps.npz", **result.steps.arrays(), planned=result.planned)

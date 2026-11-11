@@ -1,108 +1,84 @@
-# All v3 scene defaults live here. Positions are vehicle-center coordinates [m].
-# team: initial arrangement; changing these values does not select a planner.
-v1 = 30.0
-v2 = 35.0
-s1 = 0.0
-D_2 = 100.0             # V2 s = s1 - D_2; negative values place V2 ahead
-lane1 = 2
-lane2 = 1
-yaw1 = 0.0             # rad; straight along increasing s
-yaw2 = 0.0
-D_acc = 300.0          # stationary accident s = s1 + D_acc
-accident_lane = 2
-accident_yaw = 0.0
-D_turn = 2000.0        # left-turn landmark s = s1 + D_turn; no turn maneuver yet
+# Default configuration of the docs/-based cooperative planner (QP stack).
+# SI units, angles in radians. Sources: scenario.tex Sec. 2, simulation.tex Sec. 3,
+# controller.tex Sec. 1. Values marked PROVISIONAL are provisional in docs/.
 
-# PROVISIONAL: inherited demo geometry, shared by all three vehicles.
-W = 3.5
-L_veh = 4.5
-W_veh = 1.8
-dt_sim = 0.01
-T_demo = 15.0          # execution duration, not a planning horizon
+[scene]                  # scenario.tex Sec. 2
+v0_E = 30.0              # E initial speed; p_x=0, lane 2
+D_O = 100.0              # O starts at p_x=-D_O
+v0_O = 35.0              # O initial speed, lane 1
+D_obs = 400.0            # S starts at p_x=D_obs, lane 2
+v_obs = 0.0              # S constant speed (stopped)
+D_turn = 2000.0          # left-turn point of E; sets its preferred lane only
+lane_E = 2
+lane_O = 1
+lane_S = 2
+preferred_lane_E = 1
+preferred_lane_O = 1
+W_lane = 3.6
+L_E = 5.0
+L_O = 5.0
+L_S = 5.0
+W_E = 2.0
+W_O = 2.0
+W_S = 2.0
+T_sim = 15.0
+dt_sim = 0.01            # simulation.tex Sec. 1
+v_max = 40.0             # vehicle-model speed cap (simulation.tex Sec. 3, team)
 
-# PROVISIONAL: existing Kit acceleration/curvature model, for BOTH vehicles.
-accel_scale = 6.0      # normalized input in [-1, 1] -> m/s^2
-curv_scale = 0.25      # normalized input in [-1, 1] -> 1/m
-v_max = 35.0           # explicit cap; initial speeds must not exceed it
-raster_res = 0.25
-map_margin = 50.0
-offroad_tol_px = 1
+[randomization]          # scenario.tex open item; team: off by default (reproducibility, Sec. 4)
+enabled = false
+seed = "random"          # "random" or a nonnegative integer
+v_E_range = 1.0          # PROVISIONAL: uniform offset on v0_E, interval truncated to [0, v_max]
+v_O_range = 1.0          # PROVISIONAL: uniform offset on v0_O
+p_E_range = 2.0          # PROVISIONAL: uniform offset on p_x of E
+p_O_range = 2.0          # PROVISIONAL: uniform offset on p_x of O
+D_obs_range = 2.0        # PROVISIONAL: uniform offset on D_obs; S = sampled p_x^E + sampled D_obs
 
-# PROVISIONAL: stop the v3 demo on any contact or either vehicle leaving the road.
-# These are runtime diagnostics, not planning constraints or a fallback policy.
-terminate_on_collision = true
-terminate_on_offroad = true
+[planner]                # fcp.tex, ocp_lane_change.tex, ocp_lane_keeping.tex
+N = 50
+h = 0.1                  # also the replanning period T_plan
+v_x_max = 40.0           # FCP hard speed bound
+v_x_steady = 30.0        # OAP cruising speed, LK speed bound
+a_x_max = 6.0            # PROVISIONAL
+a_x_soft = 2.0           # PROVISIONAL
+delta_a_x = 1.0          # PROVISIONAL, LK braking-parameter step
+a_x_set = 1.0            # PROVISIONAL, LC longitudinal profile
+delta_v_A = 3.0          # PROVISIONAL
+delta_v_D = 3.0          # PROVISIONAL
+k_target = 30            # PROVISIONAL
+a_y_max = 3.0            # PROVISIONAL
+a_y_soft = 1.0           # PROVISIONAL
+v_y_max = 1.5            # PROVISIONAL
+eps_y = 0.1              # PROVISIONAL
+d_1 = 0.8                # PROVISIONAL
+d_2 = 2.5                # PROVISIONAL
+d_x_margin = 10.0        # PROVISIONAL
+d_safe = 15.0            # PROVISIONAL
 
-# team: enable small initial-condition changes.
-# PROVISIONAL: demo variation ranges, pending team confirmation.
-# Speeds use the part of [-range, +range] inside [0, v_max].
-# V1/V2 positions vary independently. Accident s = sampled V1 s + sampled D_acc.
-[randomization]
-enabled = true
-seed = "random"          # random each run; use a nonnegative integer to reproduce
-v1_speed_range = 1.0      # m/s; default V1 29..31
-v2_speed_range = 1.0      # m/s; default V2 34..35 because v_max=35
-v1_position_range = 2.0  # m, offset from baseline s1
-v2_position_range = 2.0  # m, offset from baseline s1-D_2
-accident_distance_range = 2.0  # m, offset from baseline D_acc
+[selection]              # cooperative_decision_making.tex
+m_x = 10.0               # PROVISIONAL
+m_y = 0.5                # PROVISIONAL
+tie_atol = 1e-6          # team Q2 (absolute tolerance); value AI-provisional
 
-# Automatic tracking demo. Target speeds/lane follow the latest team request.
-[tracking]
-v1_target_speed = 30.0
-v2_target_speed = 20.0
-target_lane = 1
-# PROVISIONAL: smooth reference and feedback parameters, not planning constraints.
-lane_change_time = 4.0
-decel = 2.0               # peak speed-profile acceleration magnitude [m/s^2]
-speed_ramp_time = 1.0     # cosine acceleration ramps at both ends [s]
-pp_base = 4.0             # lookahead = clip(base + time * current speed, min, max)
+[solver]                 # team Q1: optimal_inaccurate accepted if re-verified
+name = "CLARABEL"
+accept_inaccurate = true
+constraint_tol = 1e-6    # re-verification tolerance; value AI-provisional
+
+[controller]             # controller.tex Sec. 1 (provisional values)
+pp_base = 4.0
 pp_time = 0.6
 pp_min = 5.0
 pp_max = 30.0
-speed_kp = 1.5            # acceleration = reference acceleration + kp*(v_ref-v)
-position_kp = 0.5         # k_s: adds k_s*(s_ref-s); with speed_kp=1.5 the error dynamics are slightly overdamped
+speed_kp = 1.5
+position_kp = 0.5
+accel_scale = 6.0
+curv_scale = 0.25
+a_y_lim = 3.0
 
-# PROVISIONAL DEMO SETTINGS, pending team agreement. One selection at t=0 only.
-# These checks are sampled over [0,horizon], not a continuous-time/beyond-horizon guarantee.
-[planning]
-horizon = 15.0           # s; must cover T_demo when --plan is used
-eval_dt = 0.01           # s; common evaluation grid, endpoints included
-min_gap = 5.0            # m; projected bumper gap when sharing any occupied lane
-time_headway = 0.8       # s; required gap = min_gap + time_headway * follower speed
-max_accel = 3.0          # m/s^2, magnitude
-max_lateral_accel = 3.0  # m/s^2, magnitude of v * yaw_rate
-road_margin = 0.1       # m inside the analytic road rectangle (all body corners)
-v1_slow = 20.0          # m/s; provisional V1 yield target
-v2_slow = 20.0          # m/s; team's proposed V2 yield target, not a final decision
-preferred_lane_v1 = 1
-preferred_lane_v2 = 1
-lambda_v2 = 1.0
-tie_tolerance = 1e-9    # absolute cost tolerance; lexicographic (V1 ID,V2 ID) tie break
-# J_i = -wp*progress -wv*final_speed +wa*integral(a^2 dt) +wl*terminal_lateral_error^2
-# Feature units: m, m/s, m^2/s^3, m^2. Weight units: cost/m, cost*s/m,
-# cost*s^3/m^2, cost/m^2 respectively. Lambda dimensionless.
-w_progress_v1 = 0.02
-w_speed_v1 = 1.0
-w_accel_v1 = 0.1
-w_lane_v1 = 2.5
-w_progress_v2 = 0.02
-w_speed_v2 = 1.0
-w_accel_v2 = 0.1
-w_lane_v2 = 2.5
-# Lists are extensible; IDs, not list order, identify candidates. No fixed 2x2 loop.
-v1_candidates = [
-  {id="progress", target_speed="initial", target_lane="preferred", decel=2.0, lane_change_start=0.0, lane_change_time=4.0},
-  {id="yield", target_speed="slow", target_lane="preferred", decel=2.0, lane_change_start=4.0, lane_change_time=4.0},
-]
-v2_candidates = [
-  {id="progress", target_speed="initial", target_lane="initial", decel=2.0, lane_change_start=0.0, lane_change_time=4.0},
-  {id="yield", target_speed="slow", target_lane="initial", decel=2.0, lane_change_start=0.0, lane_change_time=4.0},
-]
-
-# PROVISIONAL: rolling prediction, state/acceleration connections; CPU wall time logged.
-[replanning]
-period = 1.0             # global simulation seconds between decisions
-horizon = 15.0           # relative prediction seconds from each current state
-connection_time = 1.0    # speed error/acceleration splice; lateral recovery after scheduled end
-lane_tolerance = 0.05    # m; lane commitment can change only after settling
-yaw_tolerance = 0.01     # rad; alongside lane_tolerance
+[cost]                   # tuning parameters (simulation.tex Sec. 3); shared by E and O
+w_p = 1.0
+w_l = 10.0
+r_a = 1.0
+r_s = 10.0
+T_term = 1.0

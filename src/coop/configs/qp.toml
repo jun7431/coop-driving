@@ -26,6 +26,15 @@ T_sim = 15.0
 dt_sim = 0.01            # simulation.tex Sec. 1
 v_max = 40.0             # vehicle-model speed cap (simulation.tex Sec. 3, team)
 
+[randomization]          # scenario.tex open item; team: off by default (reproducibility, Sec. 4)
+enabled = false
+seed = "random"          # "random" or a nonnegative integer
+v_E_range = 1.0          # PROVISIONAL: uniform offset on v0_E, interval truncated to [0, v_max]
+v_O_range = 1.0          # PROVISIONAL: uniform offset on v0_O
+p_E_range = 2.0          # PROVISIONAL: uniform offset on p_x of E
+p_O_range = 2.0          # PROVISIONAL: uniform offset on p_x of O
+D_obs_range = 2.0        # PROVISIONAL: uniform offset on D_obs; S = sampled p_x^E + sampled D_obs
+
 [planner]                # fcp.tex, ocp_lane_change.tex, ocp_lane_keeping.tex
 N = 50
 h = 0.1                  # also the replanning period T_plan

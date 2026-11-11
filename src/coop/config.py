@@ -92,6 +92,24 @@ class SceneConfig:
 
 
 @dataclass(frozen=True)
+class RandomizationConfig:
+    enabled: bool
+    seed: int | str
+    v_E_range: float
+    v_O_range: float
+    p_E_range: float
+    p_O_range: float
+    D_obs_range: float
+
+    def __post_init__(self):
+        _require(self.seed == "random" or (type(self.seed) is int and self.seed >= 0),
+                 'randomization.seed must be "random" or a nonnegative integer')
+        _check_types("randomization", self, skip=("seed",))
+        _nonnegative("randomization", self, ("v_E_range", "v_O_range", "p_E_range",
+                                             "p_O_range", "D_obs_range"))
+
+
+@dataclass(frozen=True)
 class PlannerConfig:
     N: int
     h: float
@@ -185,6 +203,7 @@ class CostConfig:
 
 _TABLES = {
     "scene": SceneConfig,
+    "randomization": RandomizationConfig,
     "planner": PlannerConfig,
     "selection": SelectionConfig,
     "solver": SolverConfig,
@@ -196,6 +215,7 @@ _TABLES = {
 @dataclass(frozen=True)
 class Config:
     scene: SceneConfig
+    randomization: RandomizationConfig
     planner: PlannerConfig
     selection: SelectionConfig
     solver: SolverConfig

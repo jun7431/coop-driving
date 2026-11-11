@@ -121,3 +121,12 @@
 | 전환 기간에는 새 config를 `configs/qp.toml`에 두고 새 로더 `coop/config.py`를 사용. 기존 스택을 삭제하는 8단계에서 v3.toml을 대체 | `src/coop/config.py`, `configs/qp.toml` | AI-provisional: 전환 중 기존 테스트 유지 | 해당 없음 |
 | 모든 table·key 필수, 모르는 키·누락 키·잘못된 타입/범위는 오류. `--set table.key=value` 형식 | `config.py:load_config` | AI-provisional(기존 규칙 유지) | 해당 없음 |
 
+## docs 기반 QP 스택 구현 — 1단계: 장면과 차량 모델 (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 초기 조건 randomization 기능은 유지하되 기본값은 꺼 둠(enabled=false). scenario.tex 4절 재현성 Commitment와의 충돌 해소 | `configs/qp.toml:[randomization]`, `scene.py:sample_scene` | team | scenario.tex open item(범위·실행 횟수) 미결 |
+| randomization 범위는 기존 값(속도 ±1 m/s, 위치·D_obs ±2 m)과 기존 샘플링 방식(속도 구간 절단, E·O 위치 독립, S=E+D_obs) 유지 | 같은 곳 | AI-provisional(기존 팀 결정 계승) | 팀 확정 전 |
+| current lane 경계: p_y > W/2이면 1차로, p_y < −W/2이면 3차로, 그 외 2차로. 경계값은 2차로 쪽(scenario.tex 3절 "p_y > W/2" 문구에 맞추고 3차로에도 대칭 적용) | `scene.py:current_lane` | AI-provisional: 3차로 쪽 경계 처리 | 반영 필요 여부 팀 확인 |
+| 차량 모델은 float64로 계산(기존 Kit 호환 float32 아님) | `vehicle.py:step_vehicle` | AI-provisional: docs에 정밀도 규정 없음 | 해당 없음 |
+| 접촉 판정은 닫힌 사각형(경계에서 닿음 = 접촉, docs의 ≤) | `scene.py:boxes_touch` | docs 그대로 | 해당 없음 |

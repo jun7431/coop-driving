@@ -152,3 +152,13 @@
 | LC 궤적의 a_x,k=(v_{x,k+1}−v_{x,k})/h. 고정 종방향 프로파일은 연속식이라 t_s가 걸친 한 구간에서만 구간 상수 가속도 모델과 위치가 조금 다름(≤ a_set·h²/8 = 1.25 mm) | `planners/lane_change.py:longitudinal_profile` | AI-provisional: controller.tex 입력 형식에 맞춤 | 팀 확인 필요 |
 | 3단계 이슈 1 해결: LC corridor의 현재 차로 쪽 경계를 p_cen ∓ W_lane/2로 넓힘(L: p_min=p_cen−W_lane/2, R: p_max=p_cen+W_lane/2). 측정 p_y는 항상 현재 차로 안이라 p_y 투영이 일어나지 않음(차선 변경 도중 R 궤적이 실제 위치에서 시작). 반대쪽 차로로 차체가 최대 W_E/2 넘어갈 수 있으나 그 차로의 비통신 차량은 검사하지 않음(현재 시나리오에는 없음) | `planners/lane_change.py:setup` | team | ocp_lane_change.tex 1절 |
 | 위 변경으로 `test_initial_state_is_projected`(p_y0=−0.01→0 투영 기대)를 docs에 맞게 `test_measured_position_in_current_lane_is_not_projected`, `test_lateral_speed_is_projected`로 교체 | `tests/test_lane_change.py` | team(docs 변경) | 해당 없음 |
+
+## docs 기반 QP 스택 구현 — 4단계: 차로 유지 QCQP (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 초기 속도 투영 v_x0=min(v̂, v_steady) | `planners/lane_keeping.py:plan` | team(Q4) | ocp_lane_keeping.tex 2절 |
+| 제동 파라미터 a_brake=min(a_soft+jΔa_x, a_max)를 j=0부터 a_max에 도달할 때까지 차례로 풀고, 처음 인정(Q1 규칙)된 해를 사용. a_max에서도 안 되면 탈락 | `planners/lane_keeping.py:brake_levels/plan` | docs 그대로, "infeasible" 판정은 Q1 규칙 | 해당 없음 |
+| 종단 제동 제약 u²≤2a_b(p_obs,N−p_N−d_safe)를 u²≤c1−c2·p_N(c1=2a_b(p_obs,N−d_safe), c2=2a_b)로 동치 변형. cvxpy DPP 조건을 맞춰 재컴파일 없이 다시 풂 | `planners/lane_keeping.py:_build` | AI-provisional: 구현 방식(동치) | 해당 없음 |
+| 재검증에서 u_N은 가능한 최솟값 max(v_N−v_obs, 0)을 사용(u_N이 존재하는지와 동치) | `planners/lane_keeping.py:violation` | AI-provisional: 구현 방식 | 해당 없음 |
+| LK planner는 선행 비통신 차량 하나를 인자로 받음. 어느 차량을 선행 차량으로 줄지는 7단계 루프에서 정함(현재 시나리오는 S 하나) | `planners/lane_keeping.py:plan` | AI-provisional: 인터페이스 | 7단계에서 확인 |

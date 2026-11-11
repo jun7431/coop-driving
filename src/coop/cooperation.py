@@ -6,8 +6,8 @@ from itertools import product
 
 import numpy as np
 
-from .config import SelectionConfig
-from .planners.common import Candidate
+from .config import PlannerConfig, SelectionConfig
+from .planners.common import Candidate, Trajectory, integrate
 from .scene import Mode
 
 LABELS = {Mode.FCP: ("A", "C", "D"), Mode.OAP: ("L", "R", "K")}
@@ -48,6 +48,21 @@ class Decision:
     joint_costs: dict = field(default_factory=dict)
     minimizers: tuple[tuple[str, str], ...] = ()  # the set M
     tie_broken: bool = False
+
+
+def fallback_trajectory(p_x0: float, v_x0: float, p_y_cen: float, planner: PlannerConfig) -> Trajectory:
+    """Sec. 3 Fallback Mode: maximum longitudinal deceleration on the lane centre,
+    v_x,k = max(v_x,0 - k h a_x_max, 0), p_y,k = p_y^cen.
+
+    Rebuilt from the measured state at every cycle (team Q9); p_y^cen is the lane
+    centre at Fallback entry (team Q8). a_x,k = (v_{x,k+1} - v_{x,k}) / h and p_x
+    follows the planner dynamics, so the controller tracks it like any trajectory.
+    """
+    N, h = planner.N, planner.h
+    v = np.maximum(v_x0 - h * planner.a_x_max * np.arange(N + 1), 0.0)
+    a = np.diff(v) / h
+    p, v_int = integrate(p_x0, v_x0, a, h)
+    return Trajectory(h, p, np.full(N + 1, float(p_y_cen)), v_int, a, np.zeros(N + 1), np.zeros(N))
 
 
 def collision_free(c_a: Candidate, c_b: Candidate, d_x: float, d_y: float) -> bool:

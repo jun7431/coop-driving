@@ -173,3 +173,18 @@
 | M은 절대 허용오차로 판정: J−J_min ≤ tie_atol(Q2) | `cooperation.py:select_pair` | team(Q2) | 반영 필요(팀) |
 | 충돌 판정은 k=0..N 전 구간, 닫힌 사각형(경계에서 닿음 = 충돌). 두 궤적의 시간 격자(N, h)가 다르면 오류 | `cooperation.py:collision_free` | docs 그대로; 격자 검사는 AI-provisional | 해당 없음 |
 | 선택 함수는 두 차량이 공유한 같은 데이터로 같은 결과를 냄(후보 순서와 무관). 후보 label이 모드에 맞지 않으면 오류 | `cooperation.py:select_pair/VehiclePlan.feasible` | AI-provisional: 입력 검증 | 해당 없음 |
+
+## docs 기반 QP 스택 구현 — 6단계: 추종 제어기와 Fallback 참조 (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| Fallback은 decision 단이 참조 궤적으로 만들고, 제어기는 다른 궤적과 똑같이 추종(제어기에 Fallback 분기 없음) | `cooperation.py:fallback_trajectory`, `control.py:control` | team | controller.tex 4절에서 Fallback 문구 삭제 |
+| Q8: Fallback 참조의 p_y^cen은 Fallback 진입 시점의 현재 차로 중심으로 고정 | `cooperation.py:fallback_trajectory`(인자), 7단계 루프에서 고정값 전달 | team | 반영 필요(팀) |
+| Q9: Fallback 참조는 매 cycle 측정 상태에서 다시 생성(후보 계획·선택은 하지 않음) | 7단계 루프 | team | 반영 필요(팀) |
+| Fallback 참조의 a_x,k=(v_{x,k+1}−v_{x,k})/h, p_x는 planner 동역학으로 적분(docs는 v_x만 정의). 정지하는 step에서는 감속이 a_x^max보다 작음 | `cooperation.py:fallback_trajectory` | AI-provisional | 팀 확인 필요 |
+| 새 제어기는 전환 기간 동안 `control.py`에 둠. 기존 `controller.py`(영 입력 placeholder)는 기존 CLI·테스트가 쓰므로 8단계에서 정리 | `src/coop/control.py` | AI-provisional | 해당 없음 |
+| 길이 0인 segment는 polyline에서 제거. 모든 점이 같으면 +x 방향으로 연장(docs provisional 규칙 그대로) | `control.py:Polyline` | docs 그대로 + 중복 점 처리 AI-provisional | 해당 없음 |
+| lookahead 점이 차량 위치와 같으면 κ=0(분모 0 방지) | `control.py:pure_pursuit` | AI-provisional: 퇴화 경우 처리 | 해당 없음 |
+| 참조 구간 index: t_k에서는 구간 k를 사용, t0+Nh에서는 k=N−1, τ=h. [t0, t0+Nh] 밖의 t는 오류 | `control.py:longitudinal_reference` | AI-provisional: 경계 처리 | 해당 없음 |
+| controller.tex 4절 notes(Commitment 3개, Hypothesis 2개) 전체 삭제. 제어기 테스트 3개(읽기 전용, 내부 상태 없음, feedforward 재현)는 docs 근거 없는 구현 성질의 회귀 테스트로 유지 | `tests/test_control.py` | team(삭제); AI-provisional(테스트 유지) | controller.tex 4절 |
+| 117 삭제에 따라 추종 오차 δ_x, δ_y 기록은 필수 검증이 아니라 접촉 발생 시 원인 분석용으로만 사용. 최종 판정은 scenario.tex 4절 접촉 검사 | 9단계 | team | 해당 없음 |

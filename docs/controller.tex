@@ -27,8 +27,7 @@
 \section*{1. Problem Setting and Parameters}
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
 \item The two vehicles $E$ and $O$ each track their own selected trajectory with the same controller.
-\item Coordinates: $+x$ driving direction, $+y$ left, $\psi$ counter-clockwise from $+x$ (so $\kappa>0$ turns left). Measured state $(p_x,p_y,\psi,v)$: centre position, heading, speed (no estimation error).
-\item Vehicle model (simulator; vehicle centre, no wheelbase, no steering angle): $\dot p_x=v\cos\psi$, $\dot p_y=v\sin\psi$, $\dot\psi=v\kappa$, $\dot v=a$, with $v$ kept in $[0,v_{\max}]$. The inputs are $a$ and $\kappa$.
+\item Coordinates: $+x$ driving direction, $+y$ left, $\psi$ counter-clockwise from $+x$ (so $\delta>0$ turns left). Measured state $(p_x,p_y,\psi,v,v_x,v_y)$: centre position, heading, rear-axle speed, centre velocity (no estimation error). Rear-axle position: $\bm p^r=(p_x^r,p_y^r)=(p_x,p_y)-l_r(\cos\psi,\sin\psi)$.
 \item Trajectory from the planner: start time $t_0$, step $h=0.1\,\mathrm{s}$, and $(p_{x,k},p_{y,k},v_{x,k},a_{x,k})$ at $t_k=t_0+kh$, $k=0,\ldots,N$; $a_{x,k}$ holds on $[t_k,t_{k+1})$. The reference is defined for $t_0\le t\le t_0+Nh$.
 \item The lateral and longitudinal commands are computed separately at every simulation step ($\Delta t=0.01\,\mathrm{s}$).
 \end{itemize}
@@ -41,8 +40,9 @@ Parameter & Value & Meaning \\ \midrule
 $\ell_0,\ T_\ell$ & $4\,\mathrm{m},\ 0.6\,\mathrm{s}$ & Lookahead distance: base value and increase per unit speed. \\ % config: tracking.pp_base, tracking.pp_time
 $\ell_{\min},\ \ell_{\max}$ & $5\,\mathrm{m},\ 30\,\mathrm{m}$ & Lower and upper bounds of the lookahead distance. \\ % config: tracking.pp_min, tracking.pp_max
 $k_v,\ k_p$ & $1.5\,\mathrm{s^{-1}},\ 0.5\,\mathrm{s^{-2}}$ & Feedback gains on the speed error and the position error. \\ % config: tracking.speed_kp, tracking.position_kp
-$a^{\mathrm{scale}},\ \kappa^{\mathrm{scale}}$ & $6\,\mathrm{m/s^2},\ 0.25\,\mathrm{m^{-1}}$ & Simulator input scaling: the largest inputs the simulator accepts. \\ % config: accel_scale, curv_scale (top-level keys)
-$a_y^{\mathrm{lim}}$ & $3\,\mathrm{m/s^2}$ & Largest lateral acceleration $v^2|\kappa|$ the controller commands. \\ % config: TODO
+$a^{\mathrm{scale}},\ \delta_{\max}$ & $6\,\mathrm{m/s^2},\ 0.5\,\mathrm{rad}$ & Input limits: the largest $|a|$ and $|\delta|$. $\delta_{\max}$ \textbf{[Provisional]}. \\ % config: accel_scale (top-level key); delta_max: TODO
+$L,\ l_r$ & $2.8\,\mathrm{m},\ 1.4\,\mathrm{m}$ & Wheelbase; distance from the rear axle to the centre. \textbf{[Provisional]} \\ % config: TODO
+$a_y^{\mathrm{lim}}$ & $3\,\mathrm{m/s^2}$ & Largest lateral acceleration $v^2|\tan\delta|/L$ the controller commands. \\ % config: TODO
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -50,21 +50,21 @@ $a_y^{\mathrm{lim}}$ & $3\,\mathrm{m/s^2}$ & Largest lateral acceleration $v^2|\
 \textbf{[Hypothesis]} The lookahead and gain values are provisional implementation values (Sec.~4).
 
 \section*{2. Lateral Control: Pure Pursuit}
-Let $\bm p=(p_x,p_y)$; $\Path(\sigma)$ is the point at arc length $\sigma$ on the polyline $\Path$ through the points $(p_{x,k},p_{y,k})$.
+$\Path(\sigma)$ is the point at arc length $\sigma$ on the polyline $\Path$ through the points $(p_{x,k},p_{y,k})$. The rear axle $\bm p^r$ tracks $\Path$.
 \begin{equation}
 \boxed{\begin{aligned}
-&\sigma^*=\arg\min_{\sigma}\lVert\Path(\sigma)-\bm p\rVert
+&\sigma^*=\arg\min_{\sigma}\lVert\Path(\sigma)-\bm p^r\rVert
  &&\text{closest point: projection onto the segments of $\Path$}\\
 &\ell=\clipop(\ell_0+T_\ell v,\ \ell_{\min},\ \ell_{\max})
  &&\text{lookahead distance}\\
 &\bm g=(g_x,g_y)=\Path(\sigma^*+\ell)
  &&\text{lookahead point}\\
-&y_g=-\sin\psi\,(g_x-p_x)+\cos\psi\,(g_y-p_y)
- &&\text{lateral offset of $\bm g$ seen from the vehicle}\\
-&\kappa=\clipop\!\Big(\frac{2\,y_g}{\lVert\bm g-\bm p\rVert^2},\ -\kappa_{\max},\ \kappa_{\max}\Big)
- &&\text{curvature command}\\
-&\kappa_{\max}=\min\!\big(\kappa^{\mathrm{scale}},\ a_y^{\mathrm{lim}}/v^2\big)
- &&\text{speed-dependent limit ($\kappa^{\mathrm{scale}}$ at $v=0$)}
+&y_g=-\sin\psi\,(g_x-p_x^r)+\cos\psi\,(g_y-p_y^r)
+ &&\text{lateral offset of $\bm g$ seen from the rear axle}\\
+&\delta=\clipop\!\Big(\arctan\frac{2L\,y_g}{\lVert\bm g-\bm p^r\rVert^2},\ -\delta_{\lim},\ \delta_{\lim}\Big)
+ &&\text{steering command}\\
+&\delta_{\lim}=\min\!\big(\delta_{\max},\ \arctan(L\,a_y^{\mathrm{lim}}/v^2)\big)
+ &&\text{speed-dependent limit ($\delta_{\max}$ at $v=0$)}
 \end{aligned}}
 \end{equation}
 \begin{figure}[!ht]
@@ -74,7 +74,7 @@ Let $\bm p=(p_x,p_y)$; $\Path(\sigma)$ is the point at arc length $\sigma$ on th
 \label{fig:geometry}
 \end{figure}
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
-\item $\kappa$ is the curvature of the circle that leaves $\bm p$ along the heading and passes through $\bm g$ (Fig.~\ref{fig:geometry}).
+\item $2y_g/\lVert\bm g-\bm p^r\rVert^2$ is the curvature of the circle that leaves $\bm p^r$ along the heading and passes through $\bm g$ (Fig.~\ref{fig:geometry}); $\delta$ makes the rear axle drive on that circle.
 \item \textbf{[TODO(team), provisional]} If $\sigma^*+\ell$ exceeds the path length, $\Path$ is extended along its last segment; a path of zero length (vehicle at rest) is extended along $+x$.
 \end{itemize}
 
@@ -87,26 +87,16 @@ v_x^{\mathrm{ref}}(t)=v_{x,k}+a_{x,k}\tau,\qquad
 p_x^{\mathrm{ref}}(t)=p_{x,k}+v_{x,k}\tau+\tfrac12a_{x,k}\tau^2 .
 \end{equation}
 \begin{equation}
-\boxed{a=a_x^{\mathrm{ref}}(t)+k_v\big(v_x^{\mathrm{ref}}(t)-v\cos\psi\big)+k_p\big(p_x^{\mathrm{ref}}(t)-p_x\big)}
+\boxed{a=a_x^{\mathrm{ref}}(t)+k_v\big(v_x^{\mathrm{ref}}(t)-v_x\big)+k_p\big(p_x^{\mathrm{ref}}(t)-p_x\big)}
 \end{equation}
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
-\item Both errors are measured along $x$. The command $a$ is the rate of $v$, while $a_x^{\mathrm{ref}}$ is the rate of $v_x=v\cos\psi$, and $\dot v_x=a\cos\psi-v^2\kappa\sin\psi$. Using $a_x^{\mathrm{ref}}$ as the feedforward is exact at $\psi=0$ and an approximation otherwise.
-\item Planner interface (to be stated in the planner documents): from the measured state, the QP initial values are $v_{x,0}=v\cos\psi$ and $v_{y,0}=v\sin\psi$.
-\item With $e=p_x^{\mathrm{ref}}-p_x$ and $\psi=0$, the error follows $\ddot e+k_v\dot e+k_p e=0$; the gains place the poles at $-0.5$ and $-1\,\mathrm{s^{-1}}$. The reason for each term is in Appendix A.4.
+\item Both errors are measured along $x$. The command $a$ is the rate of $v$, while $a_x^{\mathrm{ref}}$ is the rate of $v_x$; they are equal at $\psi=\delta=0$, so the feedforward is an approximation otherwise.
+\item Planner interface (to be stated in the planner documents): from the measured state, the QP initial values are the centre velocity, $v_{x,0}=v_x$ and $v_{y,0}=v_y$.
+\item With $e=p_x^{\mathrm{ref}}-p_x$ and $\psi=\delta=0$, the error follows $\ddot e+k_v\dot e+k_p e=0$; the gains place the poles at $-0.5$ and $-1\,\mathrm{s^{-1}}$. 
 \end{itemize}
-\begin{figure}[!ht]
-\centering
-\includegraphics[width=\linewidth]{controller_pp_tracking.pdf}
-\caption{Reference and driven traces in the default scene: one decision at $t=0$, after which $E$ changes lane and $O$ slows to $20\,\mathrm{m/s}$
-(initial-condition randomization off, $15\,\mathrm{s}$ run). Largest differences over the run: $9.2\,\mathrm{cm}$ in $p_y$ of $E$,
-$0.006\,\mathrm{m/s}$ in $v$ of $O$, and $5.2\,\mathrm{mm}$ ($E$) and $4.9\,\mathrm{mm}$ ($O$) in $p_x$.
-Reference: current implementation (quintic lane change, cosine-ramp speed profile), not the QP planner;
-\textbf{[Hypothesis]} to be measured again on QP trajectories.}
-\label{fig:tracking}
-\end{figure}
 
-\section*{4. Simulator Input and Notes}
+\section*{4. Input Limits}
 \begin{equation}
-\boxed{\bm u=\clipop\!\left(\left[\frac{a}{a^{\mathrm{scale}}},\ \frac{\kappa}{\kappa^{\mathrm{scale}}}\right],\ -1,\ 1\right)}
+\boxed{\bm u=\big(\clipop(a,\ -a^{\mathrm{scale}},\ a^{\mathrm{scale}}),\ \delta\big)}
 \end{equation}
 \end{document}

@@ -47,26 +47,34 @@ One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks
 \end{center}
 \vspace{-4pt}
 \begin{enumerate}[leftmargin=1.6em,topsep=1pt,itemsep=1pt,parsep=0pt,label=\textbf{\arabic*.}]
-\item \textbf{Measure.} At $t_m$, read $(p_x,p_y,\psi,v)$ of $E$, $O$ and $(p_x,p_y,v_x)$ of $S$, without error or delay.
+\item \textbf{Measure.} At $t_m$, read $(p_x,p_y,\psi,v,v_x,v_y)$ of $E$, $O$ (\texttt{controller.tex}, Sec.~1) and $(p_x,p_y,v_x)$ of $S$, without error or delay.
 \item \textbf{Mode.} OAP if $S$ is ahead in the vehicle's current lane, otherwise FCP (\texttt{scenario.tex}, Sec.~3).
-\item \textbf{Plan.} \prov{} Every candidate problem starts from the measured state, not from the $k=1$ point of the previous plan: $p_{x,0}=p_x$, $v_{x,0}=v\cos\psi$, $p_{y,0}=p_y$, $v_{y,0}=v\sin\psi$ (\texttt{controller.tex}, Sec.~3).
+\item \textbf{Plan.} \prov{} Every candidate problem starts from the measured state, not from the $k=1$ point of the previous plan: $p_{x,0}=p_x$, $v_{x,0}=v_x$, $p_{y,0}=p_y$, $v_{y,0}=v_y$ (\texttt{controller.tex}, Sec.~3).
 \item \textbf{Select.} The pair with the lowest joint cost in $\mathcal F$ (\texttt{cooperative\_decision\_making.tex}). If $\mathcal F=\varnothing$, both vehicles enter Fallback Mode and keep it until the end of the run: no more planning; they brake to rest and stay there.
 \item \textbf{Track.} For $10$ simulation steps the controller tracks the selected trajectory with $t_0=t_m$ (\texttt{controller.tex}) and the model of Sec.~2 advances the vehicles. Only the first $T_{\mathrm{plan}}$ of each trajectory is driven.
 \end{enumerate}
 
 \section*{2. Vehicle Model, Checks and Log}
-Each simulation step updates $E$ and $O$ with the clipped inputs $(a,\kappa)$ of \texttt{controller.tex}, Sec.~4, and moves $S$ by $v_x^{\mathrm{obs}}\Delta t$. The update is the midpoint form of the model in \texttt{controller.tex}, Sec.~1 ($^+$: after the step; $d$: distance driven):
+Each simulation step updates $E$ and $O$ with the clipped inputs $(a,\delta)$ of \texttt{controller.tex}, Sec.~4, and moves $S$ by $v_x^{\mathrm{obs}}\Delta t$. The model is the kinematic bicycle referenced to the rear axle, with front-wheel steering angle $\delta$: $\dot p_x^r=v\cos\psi$, $\dot p_y^r=v\sin\psi$, $\dot\psi=v\tan\delta/L$, $\dot v=a$. Its state $(p_x^r,p_y^r,\psi,v)$ is set at $t=0$ from the initial centre position of \texttt{scenario.tex}, with $\delta=0$ before the first step. Each step applies the midpoint form ($^+$: after the step; $d$: distance driven):
 \[
 \boxed{\begin{aligned}
-&v^+=\clipop(v+a\,\Delta t,\ 0,\ v_{\max}), &&d=\tfrac12(v+v^+)\,\Delta t, &&\psi_m=\psi+\tfrac12\kappa d,\\
-&p_x^+=p_x+d\cos\psi_m, &&p_y^+=p_y+d\sin\psi_m, &&\psi^+=\psi+\kappa d .
+v^+&=\clipop(v+a\,\Delta t,\ 0,\ v_{\max}), & d&=\tfrac12(v+v^+)\,\Delta t
+ &&\text{speed, distance driven}\\
+\psi_m&=\psi+\frac{d}{2L}\tan\delta, & \psi^+&=\psi+\frac{d}{L}\tan\delta
+ &&\text{heading}\\
+p_x^{r+}&=p_x^r+d\cos\psi_m, & p_y^{r+}&=p_y^r+d\sin\psi_m
+ &&\text{rear axle}\\
+p_x^+&=p_x^{r+}+l_r\cos\psi^+, & p_y^+&=p_y^{r+}+l_r\sin\psi^+
+ &&\text{centre position}\\
+v_x^+&=v^+\Big(\cos\psi^+-\frac{l_r}{L}\tan\delta\,\sin\psi^+\Big), & v_y^+&=v^+\Big(\sin\psi^+ +\frac{l_r}{L}\tan\delta\,\cos\psi^+\Big)
+ &&\text{centre velocity}
 \end{aligned}}
 \]
 \textbf{Checks} on the driven states after every step. They are recorded only: every run lasts until $T_{\mathrm{sim}}$.
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt,parsep=0pt]
-\item \textbf{Contact}, each pair $(a,b)$ of $E$, $O$, $S$: $|p_x^a-p_x^b|\le\tfrac12(L_a+L_b)$ and $|p_y^a-p_y^b|\le\tfrac12(W_a+W_b)$; the rectangles of \texttt{cooperative\_decision\_making.tex} with $m_x=m_y=0$ (\texttt{scenario.tex}, Sec.~4).
-\item \textbf{Road departure} \prov, $E$ and $O$: $|p_y|>\tfrac32W_{\mathrm{lane}}-\tfrac12W_E$ ($W_O$ for $O$); the body edge is beyond the road edge (heading ignored, as in the contact check).
-\item \textbf{Log.} Every step: states of $E$, $O$, $S$, commands $(a,\kappa)$ before and after clipping, both checks. Every cycle: mode, candidates with costs, $\mathcal F$, selected pair, Fallback flag (needed by \texttt{scenario.tex}, Sec.~4).
+\item \textbf{Contact}, each pair of $E$, $O$, $S$: the bodies overlap. A body is the $L_i\times W_i, i\in{E,O,S}$ rectangle centred at $(p_x,p_y)$ and rotated by $\psi$ ($\psi=0$ for $S$).
+\item \textbf{Road departure} \prov, $E$ and $O$: $|p_y|+\tfrac12(L_E|\sin\psi|+W_E\cos\psi)>\tfrac32W_{\mathrm{lane}}$ ($L_O,W_O$ for $O$): a body corner is beyond the road edge.
+\item \textbf{Log.} Every step: states of $E$, $O$, $S$, commands $(a,\delta)$ before and after clipping, both checks. Every cycle: mode, candidates with costs, $\mathcal F$, selected pair, Fallback flag (needed by \texttt{scenario.tex}, Sec.~4).
 \end{itemize}
 
 \section*{3. Parameter Values Set Here}

@@ -97,6 +97,11 @@ selection rule.
 \item \textbf{Execution and replanning:} Each vehicle executes the first
 $0.1\,\mathrm{s}$ of its selected trajectory, updates its state, and replans
 with a $5\,\mathrm{s}$ prediction horizon.
+The entire planning process, including cooperative trajectory selection,
+must be completed within a $50\,\mathrm{ms}$ time budget.
+If selection is not completed within this deadline, both vehicles
+continue following its previously selected trajectory.
+If no previous trajectory is available, the vehicle enters fallback mode.
 \end{itemize}
 
 \end{document}

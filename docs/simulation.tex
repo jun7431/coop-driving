@@ -26,7 +26,7 @@
 \vspace{-5pt}
 
 \section*{1. Simulation Loop}
-One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks:} simulation step $\Delta t=0.01\,\mathrm{s}$; planning period $T_{\mathrm{plan}}=h=0.1\,\mathrm{s}=10\,\Delta t$, cycle $m$ starts at $t_m=mT_{\mathrm{plan}}$; horizon $Nh=5\,\mathrm{s}$; run length $T_{\mathrm{sim}}=15\,\mathrm{s}$ ($150$ cycles). States are exact and exchanged without delay (\texttt{system\_overview.tex}); computation time is not modelled; nothing in the loop is random.
+One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks:} simulation step $\Delta t=0.01\,\mathrm{s}$; planning period $T_{\mathrm{plan}}=h=0.1\,\mathrm{s}=10\,\Delta t$, cycle $m$ starts at $t_m=mT_{\mathrm{plan}}$; horizon $Nh=5\,\mathrm{s}$; run length $T_{\mathrm{sim}}=15\,\mathrm{s}$ ($150$ cycles). States are exact and exchanged without delay (\texttt{system\_overview.tex}); computation time of planner is considered.
 \begin{center}
 \begin{tikzpicture}[font=\footnotesize,
   blk/.style={draw=black!55,rounded corners=1.5pt,fill=black!4,text width=3.0cm,

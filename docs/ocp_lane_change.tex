@@ -37,8 +37,8 @@
 \begin{equation}
 \begin{array}{c|ccc}
  & \pyt & p_y^{\min} & p_y^{\max} \\ \hline
-\sigma=+1 & p_y^{\mathrm{left}} & \pyc & p_y^{\mathrm{left}}+d_1 \\
-\sigma=-1 & p_y^{\mathrm{right}} & p_y^{\mathrm{right}}-d_1 & \pyc
+\sigma=+1 & p_y^{\mathrm{left}} & \pyc - W_{\mathrm{lane}}/2& p_y^{\mathrm{left}}+d_1 \\
+\sigma=-1 & p_y^{\mathrm{right}} & p_y^{\mathrm{right}}-d_1 & \pyc + W_{\mathrm{lane}}/2
 \end{array}
 \end{equation}
 
@@ -59,6 +59,7 @@ The classification is relative to the chosen left/right maneuver.
 \toprule
 Symbol & Meaning \\ \midrule
 $d_1,\ d_2$ & Road-dependent corridor margin; minimum lateral center-to-center separation (vehicle half-widths + safety margin) \\
+$W_{\mathrm{lane}}$ & Lane width \\ 
 $d_x^{\mathrm{margin}},\ L_{\mathrm{ego}},\ L_j$ & Longitudinal safety margin and lengths of ego/obstacle $j$ \\
 $v_y^{\max},\ a_y^{\max},\ a_y^{\mathrm{soft}}$ & Hard lateral-speed limit, hard lateral-acceleration limit, soft comfort limit \\
 $\epsilon_y$ & Allowed terminal lateral-position error \\

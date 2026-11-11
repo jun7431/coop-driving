@@ -1,0 +1,76 @@
+# Default configuration of the docs/-based cooperative planner (QP stack).
+# SI units, angles in radians. Sources: scenario.tex Sec. 2, simulation.tex Sec. 3,
+# controller.tex Sec. 1. Values marked PROVISIONAL are provisional in docs/.
+# Transitional file: replaces v3.toml when the legacy stack is removed.
+
+[scene]                  # scenario.tex Sec. 2
+v0_E = 30.0              # E initial speed; p_x=0, lane 2
+D_O = 100.0              # O starts at p_x=-D_O
+v0_O = 35.0              # O initial speed, lane 1
+D_obs = 400.0            # S starts at p_x=D_obs, lane 2
+v_obs = 0.0              # S constant speed (stopped)
+D_turn = 2000.0          # left-turn point of E; sets its preferred lane only
+lane_E = 2
+lane_O = 1
+lane_S = 2
+preferred_lane_E = 1
+preferred_lane_O = 1
+W_lane = 3.6
+L_E = 5.0
+L_O = 5.0
+L_S = 5.0
+W_E = 2.0
+W_O = 2.0
+W_S = 2.0
+T_sim = 15.0
+dt_sim = 0.01            # simulation.tex Sec. 1
+v_max = 40.0             # vehicle-model speed cap (simulation.tex Sec. 3, team)
+
+[planner]                # fcp.tex, ocp_lane_change.tex, ocp_lane_keeping.tex
+N = 50
+h = 0.1                  # also the replanning period T_plan
+v_x_max = 40.0           # FCP hard speed bound
+v_x_steady = 30.0        # OAP cruising speed, LK speed bound
+a_x_max = 6.0            # PROVISIONAL
+a_x_soft = 2.0           # PROVISIONAL
+delta_a_x = 1.0          # PROVISIONAL, LK braking-parameter step
+a_x_set = 1.0            # PROVISIONAL, LC longitudinal profile
+delta_v_A = 3.0          # PROVISIONAL
+delta_v_D = 3.0          # PROVISIONAL
+k_target = 30            # PROVISIONAL
+a_y_max = 3.0            # PROVISIONAL
+a_y_soft = 1.0           # PROVISIONAL
+v_y_max = 1.5            # PROVISIONAL
+eps_y = 0.1              # PROVISIONAL
+d_1 = 0.8                # PROVISIONAL
+d_2 = 2.5                # PROVISIONAL
+d_x_margin = 10.0        # PROVISIONAL
+d_safe = 15.0            # PROVISIONAL
+
+[selection]              # cooperative_decision_making.tex
+m_x = 10.0               # PROVISIONAL
+m_y = 0.5                # PROVISIONAL
+tie_atol = 1e-6          # team Q2 (absolute tolerance); value AI-provisional
+
+[solver]                 # team Q1: optimal_inaccurate accepted if re-verified
+name = "CLARABEL"
+accept_inaccurate = true
+constraint_tol = 1e-6    # re-verification tolerance; value AI-provisional
+
+[controller]             # controller.tex Sec. 1 (provisional values)
+pp_base = 4.0
+pp_time = 0.6
+pp_min = 5.0
+pp_max = 30.0
+speed_kp = 1.5
+position_kp = 0.5
+accel_scale = 6.0
+curv_scale = 0.25
+a_y_lim = 3.0
+
+[cost]                   # tuning parameters (simulation.tex Sec. 3); shared by E and O
+w_p = 1.0
+w_l = 10.0
+r_a = 1.0
+r_s = 10.0
+T_term = 1.0

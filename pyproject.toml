@@ -13,6 +13,7 @@ dependencies = [
     "numpy>=1.24",
     "matplotlib>=3.6",
     "pillow>=9.0",
+    "cvxpy>=1.5",
 ]
 
 [project.optional-dependencies]

@@ -108,3 +108,16 @@
 | 차량 모델 이산 갱신식은 기존 코드의 식을 그대로 문서화 | `docs/simulation.tex` 2절, `v3_env.py:V3Env.step` | AI-provisional: 기존 모델 유지 | simulation.tex |
 
 미결: 가중치와 T_term, 동점 규칙, 측정 상태가 k=0 경계를 넘을 때의 처리, 3절 값들의 config 키.
+
+## docs 기반 QP 스택 구현 — 0단계: 의존성과 config (2026-11-11)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| QP/SOCP solver로 cvxpy 사용(의존성 추가). 기본 solver는 Clarabel(QP와 SOCP 모두 지원) | `pyproject.toml`, `configs/qp.toml:[solver].name` | team: cvxpy; AI-provisional: Clarabel | 해당 없음 |
+| 기존 코드는 docs 기준으로 바로 교체 | 전체 | team | 해당 없음 |
+| 비용 가중치 w_p, w_l, r_a, r_s, T_term은 config 튜닝 파라미터. agent가 값을 바꿀 수 있고, 비용 식 형태는 설계 결정으로 유지. E·O가 같은 값을 공유("equal cost scales") | `configs/qp.toml:[cost]` | team: 튜닝 대상; AI-provisional: 초기값 1, 10, 1, 10, 1 s와 공유 방식 | simulation.tex 3절 |
+| solver 상태가 optimal_inaccurate여도 해가 docs 제약을 constraint_tol 이내로 만족하면 feasible로 인정 | `[solver].accept_inaccurate`, `constraint_tol` | team: 규칙; AI-provisional: 허용치 1e-6 | 반영 필요(팀) |
+| joint cost 동점은 절대 허용오차로 판정: abs(J−J_min) ≤ tie_atol | `[selection].tie_atol` | team: 절대 허용오차; AI-provisional: 1e-6 | 반영 필요(팀) |
+| 전환 기간에는 새 config를 `configs/qp.toml`에 두고 새 로더 `coop/config.py`를 사용. 기존 스택을 삭제하는 8단계에서 v3.toml을 대체 | `src/coop/config.py`, `configs/qp.toml` | AI-provisional: 전환 중 기존 테스트 유지 | 해당 없음 |
+| 모든 table·key 필수, 모르는 키·누락 키·잘못된 타입/범위는 오류. `--set table.key=value` 형식 | `config.py:load_config` | AI-provisional(기존 규칙 유지) | 해당 없음 |
+

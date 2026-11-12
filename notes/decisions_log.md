@@ -333,3 +333,22 @@
 | S가 run 내내 정지해 있으면 범례의 "S predicted" 생략. 애니메이션 글자 크기를 키움(시각 14 pt, 본문 10.5 pt). 도로 색을 조금 어둡게, 차선을 흰색으로 변경(scene.png에도 적용) | `viz.py:render_candidates_gif`, 상단 상수 | AI-provisional: 표현 방식 | 해당 없음 |
 
 한계: 기본 장면은 약 290 m 구간을 등축으로 그리므로 도로가 얇은 띠로 보임(차로 약 21 px). O(초기 100 m 뒤)와 5 s 계획 끝점(최대 172 m 앞)을 한 화면에 넣으면서 실제 비율을 지키려면 피할 수 없음. 화면을 더 좁히거나 횡축을 확대하는 방식은 택하지 않음.
+
+## 시각화: GIF를 확대 평면도 + 전체 범위로 재구성, 타임라인 삭제 (2026-11-12)
+
+요청: 차량이 너무 작고 그림이 가로로 너무 김, 아래 타임라인은 필요 없음, 각 차량의 mode만 확실하게 표시할 것. 세 가지 시안(A 확대 1단, B 확대 + 전체 범위, C 차량별 2단) 중 B를 선택. 시뮬레이션·검사 결과와 무관한 표시 변경. 위 "GIF를 실제 축척 평면도 하나로 재구성" 섹션의 단일 평면도·타임라인을 대체.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| episode.gif, candidates.gif를 헤더 + 확대 평면도 + 전체 범위 평면도로 구성. 두 평면도 모두 E를 따라가고 등축(실제 축척). 타임라인은 삭제 | `viz.py:_animate`, `_layout` | team(B안 선택) | 해당 없음 |
+| 확대 평면도는 E 뒤 20 m ~ 앞 60 m로 고정. GIF 폭 1800 → 1280 px, 축척 5.9 → 약 14.9 px/m(차체 30×12 → 74×30 px). 기본 장면 크기 episode 1280×473, candidates 1280×507 px | `viz.py:CLOSE_BEHIND`, `CLOSE_AHEAD`, `ANIM_WIDTH` | team(B안 선택) / AI-provisional: 수치 | 해당 없음 |
+| 전체 범위는 이전 단일 평면도와 같은 규칙(E·O 차체와 그려지는 모든 궤적, 상한 뒤 150 m·앞 250 m)에 확대 구간을 항상 포함하도록 하한(뒤 20 m, 앞 60 m)을 추가. 확대 구간을 상자로 표시하고, 차량 이름은 차체 뒤에, 궤적은 가는 선으로만 그림(1 s 위치 표시·후보 라벨 없음) | `viz.py:_view`, `_animate` | AI-provisional | 해당 없음 |
+| mode 표시: 헤더에 차량별 배지(OAP는 차량 색 채움, FCP는 차량 색 테두리, Fallback은 빨강 #d03b3b에 ⚠ 표시)와 풀어 쓴 설명(mode 이름 → 추종 후보 이름), 속도. 확대 평면도에서는 E·O 차체 뒤에 같은 배지. 이전 쌍을 유지한 cycle은 유지된 후보를 표시 | `viz.py:_mode`, `_badge`, `_driving`, `_header`, `_mode_tags` | team(mode를 확실하게) / AI-provisional: 표현 방식 | 해당 없음 |
+| 헤더에 쓰는 이름: FCP "free cruise", OAP "obstacle-aware", Fallback "max braking in lane", 후보 L "left change", R "right change", K "keep lane", A "accelerate", C "constant speed", D "decelerate". cooperative_decision_making.tex 1·3절 표현을 풀어 쓴 표시용 문구 | `viz.py:MODE_NAMES`, `CANDIDATE_NAMES` | AI-provisional: 표시 문구 | 해당 없음 |
+| 확대 구간 밖의 O·S는 벗어난 쪽 가장자리, 그 차량의 횡위치에 거리 표지(예: "◀ O 90 m behind E"). 전체 범위 밖의 차량은 이전처럼 글로 표기하되 위치를 헤더에서 전체 범위 제목 줄로 옮김 | `viz.py:_edge_chips`, `_outside` | AI-provisional: 표현 방식 | 해당 없음 |
+| 후보 라벨은 확대 평면도에만 표시: 끝점이 화면 안이면 끝점, 화면 오른쪽으로 나가면 나가는 지점. 겹치면 진행 방향으로(가장자리에서는 안쪽으로) 밀고 가장자리 차량 표지와도 겹치지 않게 함. 화면에 들어오지 않는 후보는 라벨 없음 | `viz.py:_chips` | AI-provisional: 표현 방식 | 해당 없음 |
+| deadline 초과 cycle은 확대 평면도 제목 줄에 굵게 "deadline missed: 차량 → previous pair kept". 선 범례는 확대 평면도 아래 오른쪽, 가로축 이름("distance from E [m]")은 제목 줄로 옮김(시안에서는 범례가 제목 줄에 있어 deadline 문구와 겹쳤음) | `viz.py:_panel_title`, `_animate` | AI-provisional: 표현 방식 | 해당 없음 |
+| 선 굵기·1 s 위치 표시를 확대 축척에 맞게 키움(추종 1.5 → 2.0, 선택 1.8 → 2.4, 나머지 후보 2.8 → 3.4, 위치 표시 6.5 → 8 pt). 전체 범위에서는 0.55배 | `viz.py:render_gif`, `render_candidates_gif`, `STRIP_LINE` | AI-provisional | 해당 없음 |
+| 기존 테스트는 수정·삭제하지 않음. `_layout`의 `"road"` 상자는 전체 범위를 뜻하도록 이름을 유지하고 `"closeup"`을 추가. 타임라인에만 쓰이던 `_runs`는 테스트가 쓰고 있어 남겨 둠(현재 코드에서는 미사용) | `viz.py:_layout`, `_runs`, `tests/test_viz.py` | AI-provisional: 삭제 승인 전 유지 | 해당 없음 |
+
+한계: 확대 평면도에서는 5 s 궤적의 끝(최대 약 170 m 앞)과 20 m보다 뒤에 있는 O가 보이지 않으며, 전체 범위 평면도로 확인해야 함. 전체 범위의 차체는 약 20×8 px. 같은 차로에 겹쳐 있는 궤적(예: 1차로의 E와 O)은 이전과 같이 나중에 그린 선에 가려짐.

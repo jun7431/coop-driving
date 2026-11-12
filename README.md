@@ -51,8 +51,8 @@ uv run --locked coop simulate --gif --out outputs/run2    # 애니메이션 포�
 | `scene.png` | 주행 경로 |
 | `states.png` | p_y, 속도, 가속도·곡률 명령 |
 | `decisions.png` | cycle별 선택 후보와 모드 |
-| `episode.gif` | E를 따라가는 실제 축척 평면도 애니메이션: 추종 궤적과 1 s 간격 계획 위치, 아래에 cycle별 선택 후보 타임라인 (`--gif`) |
-| `candidates.gif` | 같은 화면에 cycle별 E·O의 feasible 후보 궤적(선택 쌍 실선, 나머지 점선, 끝점에 라벨)과 후보별 비용을 표시한 애니메이션 (`--gif`) |
+| `episode.gif` | E를 따라가는 실제 축척 애니메이션: 위에 차량별 mode 배지(OAP·FCP·Fallback), 가운데 확대 평면도(E 뒤 20 m ~ 앞 60 m, 추종 궤적과 1 s 간격 계획 위치), 아래 전체 범위 평면도 (`--gif`) |
+| `candidates.gif` | 같은 화면에 cycle별 E·O의 feasible 후보 궤적(선택 쌍 실선, 나머지 점선, 확대 평면도에서 끝점 또는 화면을 벗어나는 지점에 라벨)과 후보별 비용을 표시한 애니메이션 (`--gif`) |
 
 ## 설정
 

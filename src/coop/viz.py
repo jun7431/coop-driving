@@ -4,17 +4,19 @@ scene.png      driven paths of E and O on the three-lane road (lateral axis exag
 states.png     p_y, v and the commands (a, delta) of E and O over time
 decisions.png  per-cycle mode and selected candidate of E and O, Fallback and ties
 compute_time.png per-cycle planning + selection time of E and O against the time budget
-episode.gif    top view following E, with the trajectory each vehicle tracks (optional)
-candidates.gif same view with every feasible candidate per cycle, selected pair highlighted (optional)
+episode.gif    close-up following E and the whole range, with the trajectory each vehicle tracks (optional)
+candidates.gif same views with every feasible candidate per cycle, selected pair highlighted (optional)
 
-Each animation has a header (time, then mode, selected candidate and speed of E and O; or
-Fallback / previous pair kept after a missed deadline), a top view and a timeline. The top
-view follows E and has equal axes: a body is the L x W rectangle of simulation.tex Sec. 2,
-rotated by psi, and every distance is to scale. Its window is the same in every frame and
-holds E, O and every trajectory drawn in the run; a vehicle outside it is named at the
-window edge with its distance from E. The timeline shows the candidate that E and O drive
-in every cycle, with a cursor at the time of the frame. scene.png exaggerates the lateral
-axis and shows positions only.
+Each animation has a header, a close-up and the whole range below it. The header gives the
+time and, for E and O, the planning mode as a badge (OAP filled, FCP outlined, Fallback in
+the critical colour), what the vehicle drives and its speed. Both views follow E and have
+equal axes: a body is the L x W rectangle of simulation.tex Sec. 2, rotated by psi, and
+every distance is to scale. The close-up shows CLOSE_BEHIND behind and CLOSE_AHEAD ahead of
+E, with the mode badge behind E and O; a vehicle beyond it is named at the edge it is
+beyond, with its distance from E. The whole range is the same in every frame and holds the
+close-up, E, O and every trajectory drawn in the run; it marks the close-up with a box and
+names a vehicle outside it in its title line. scene.png exaggerates the lateral axis and
+shows positions only.
 """
 from __future__ import annotations
 
@@ -30,33 +32,50 @@ COLORS = {"E": "#2a78d6", "O": "#eb6834", "S": "#52514e"}
 INK, MUTED, GRID, SURFACE, ROAD = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb", "#e6e5e0"
 FAINT, LANE_LINE, ROAD_EDGE = "#8f8e88", "#ffffff", "#6b6a66"   # infeasible text, lane dividers, road edges
 LABELS = ("L", "R", "K", "A", "C", "D")
-# Animations: one top view drawn to scale (equal axes) that follows E, a header above it and
-# the candidates driven over the whole run below it.
-VIEW_MARGIN, VIEW_STEP = 6.0, 5.0                # [m] free space beyond the rearmost body and the furthest
-                                                 # trajectory end; window edges are rounded outwards to VIEW_STEP
-VIEW_BEHIND_MAX, VIEW_AHEAD_MAX = 150.0, 250.0   # [m] largest window behind / ahead of E
-RULER_STEP = 50.0                                # [m] tick spacing of the distance ruler
+# Planning modes and candidates in words (cooperative_decision_making.tex Sec. 1 and 3).
+FALLBACK = "Fallback"
+MODE_NAMES = {"FCP": "free cruise", "OAP": "obstacle-aware", FALLBACK: "max braking in lane"}
+CANDIDATE_NAMES = {"L": "left change", "R": "right change", "K": "keep lane",
+                   "A": "accelerate", "C": "constant speed", "D": "decelerate"}
+CRITICAL = "#d03b3b"                             # Fallback badge: critical status colour (dataviz reference palette)
+# Animations: a header, a close-up that follows E and, below it, the whole range as a strip.
+# Both views are drawn to scale (equal axes).
+CLOSE_BEHIND, CLOSE_AHEAD = 20.0, 60.0           # [m] close-up window behind / ahead of E
+VIEW_MARGIN, VIEW_STEP = 6.0, 5.0                # [m] whole range: free space beyond the rearmost body and the
+                                                 # furthest trajectory end; edges are rounded outwards to VIEW_STEP
+VIEW_BEHIND_MAX, VIEW_AHEAD_MAX = 150.0, 250.0   # [m] largest whole range behind / ahead of E
+CLOSE_RULER_STEP, RULER_STEP = 10.0, 50.0        # [m] tick spacing of the distance ruler: close-up, whole range
 LANE_MARK, LANE_GAP = 3.0, 9.0                   # [m] painted / unpainted length of a lane divider
 ROAD_MARGIN = 1.0                                # [m] shown beyond each road edge
 MARK_PERIOD = 1.0                                # [s] spacing of the position marks on a tracked trajectory
-MARK_SIZE, MARK_RING = 6.5, 1.5                  # [pt] diameter and surface ring of a position mark
-ANIM_WIDTH, ANIM_DPI = 18.0, 100                 # figure width [in], resolution
-ANIM_LEFT, ANIM_RIGHT = 0.72, 0.16               # [in] space left (lane names) and right of the axes
-ANIM_BOTTOM, RULER_SPACE = 0.46, 0.56            # [in] below the timeline (time axis), below the top view (ruler)
-TIMELINE_ROW, TIMELINE_BAR = 0.23, 0.68          # [in] height of a vehicle row; bar height as a fraction of it
-TIMELINE_GAP, TIMELINE_WASH = 1.5, 0.7           # [pt] surface gap between bars; opacity laid over later cycles
-PANEL_TITLE = 0.36                               # [in] title line above a panel
-HEADER_ROW, HEADER_PAD = 0.36, 0.14              # [in] header line height, space above the header
-HEADER_BLOCK_X, HEADER_BLOCK_WIDTH = 1.75, 3.9   # [in] first vehicle block, block pitch
-HEADER_NAME, HEADER_MODE, HEADER_PICK, HEADER_SPEED = 0.24, 0.5, 1.0, 2.4   # [in] offsets inside a block
-HEADER_SLOT = 1.15                               # [in] pitch of the candidate cost slots
+MARK_SIZE, MARK_RING = 8.0, 1.8                  # [pt] diameter and surface ring of a position mark
+STRIP_LINE = 0.55                                # line widths in the whole range as a fraction of the close-up
+BOX_LINE = 1.4                                   # [pt] box that marks the close-up in the whole range
+ANIM_WIDTH, ANIM_DPI = 12.8, 100                 # figure width [in], resolution
+ANIM_LEFT, ANIM_RIGHT = 0.72, 0.2                # [in] space left (lane names) and right of the axes
+ANIM_BOTTOM, RULER_SPACE = 0.36, 0.52            # [in] below the whole range (ruler); below the close-up (ruler, legend)
+LEGEND_DROP = 0.26                               # [in] top of the legend below the close-up
+PANEL_TITLE, STRIP_TITLE = 0.42, 0.36            # [in] title line above the close-up, above the whole range
+HEADER_ROW, COST_ROW, HEADER_PAD = 0.55, 0.34, 0.1   # [in] header line, candidate cost line, space above the header
+HEADER_BLOCK_X, HEADER_BLOCK_WIDTH = 1.55, 5.25  # [in] first vehicle block, block pitch
+HEADER_SWATCH, HEADER_NAME, HEADER_MODE = 0.07, 0.22, 0.62   # [in] offsets inside a block
+HEADER_GAP = 12.0                                # [pt] between the mode badge, the text after it and the speed
+HEADER_SLOT = 1.2                                # [in] pitch of the candidate cost slots
 SIZE_TEXT, SIZE_SMALL = 9, 8                     # [pt] static figures: text, tick labels
-ANIM_TIME, ANIM_TITLE, ANIM_TEXT, ANIM_SMALL = 14, 11, 10.5, 9.5   # [pt] animations: time, panel titles, text, notes
-SIZE_TAG, TIMELINE_TEXT = 7, 8                   # [pt] labels inside bodies and end-point chips; inside timeline bars
-TEXT_WIDTH = 0.65                                # character width as a fraction of the font size (label fit)
+ANIM_TIME, ANIM_NAME, ANIM_MODE = 15, 14, 12.5   # [pt] animations: time, vehicle names, mode badges
+ANIM_TITLE, ANIM_TEXT, ANIM_SMALL = 11, 11, 9.5  # [pt] animations: panel titles, text, notes
+ANIM_BODY, ANIM_TAG, ANIM_CHIP = 10, 9, 8        # [pt] close-up: names inside bodies, mode badges at bodies, candidate labels
+STRIP_TEXT = 8.5                                 # [pt] whole range: vehicle names, tick labels
+SIZE_TAG = 7                                     # [pt] default size of a name inside a body
+BADGE_PAD, TAG_PAD, EDGE_PAD = 0.32, 0.25, 0.3   # padding as a fraction of the font size: header badge, body badge, edge chip
+BADGE_LINE = 1.8                                 # [pt] outline of a mode badge
+BESIDE_GAP, TAG_GAP, EDGE_GAP = 3.0, 7.0, 5.0    # [pt] name behind a body, badge behind a body, chip from the window edge
+EDGE_PITCH = 21.0                                # [pt] vertical pitch of edge chips stacked in one lane
+EDGE_GID = "edge"                                # marks the edge chips, which the candidate labels keep clear of
 PLAN_DASH, PREDICTION_DASH = (0, (4, 3)), (0, (2, 2))
-CHIP_PITCH, CHIP_SHIFT = 12.0, 9.0               # [pt] label size used to separate end labels, shift right
-MINUS = "\N{MINUS SIGN}"
+CHIP_PITCH, CHIP_SHIFT = 14.0, 9.0               # [pt] label size used to separate candidate labels, shift from the anchor
+MINUS, SEPARATOR = "\N{MINUS SIGN}", " \N{MIDDLE DOT} "
+LEFT_ARROW, RIGHT_ARROW = "\N{BLACK LEFT-POINTING TRIANGLE}", "\N{BLACK RIGHT-POINTING TRIANGLE}"
 
 
 def _style(text=SIZE_TEXT, small=SIZE_SMALL):
@@ -107,24 +126,28 @@ def _road(ax, scene, x0, x1, marks=False):
     ax.grid(False)
 
 
-def _body(ax, x, y, psi, length, width, color, label=None):
+def _body(ax, x, y, psi, length, width, color, label=None, size=SIZE_TAG, beside=False):
     """Vehicle body: the L x W rectangle centred at (x, y), rotated by psi, in axis units.
-    Its drawn shape is the true one only on axes with equal scale."""
+    Its drawn shape is the true one only on axes with equal scale. The label is written
+    inside the body, or behind it (``beside``) where the body is too small to hold it."""
     from matplotlib.patches import Polygon
 
     ax.add_patch(Polygon(body_corners(x, y, psi, Dimensions(length, width)), closed=True,
                          facecolor=color, edgecolor=SURFACE, linewidth=0.8, zorder=4))
-    if label:
-        ax.text(x, y, label, color="white", ha="center", va="center_baseline", fontsize=SIZE_TAG,
+    if label and beside:
+        ax.annotate(label, (x - length / 2, y), xytext=(-BESIDE_GAP, 0), textcoords="offset points",
+                    color=INK, ha="right", va="center", fontsize=size, weight="bold", zorder=5)
+    elif label:
+        ax.text(x, y, label, color="white", ha="center", va="center_baseline", fontsize=size,
                 weight="bold", zorder=5, clip_on=True)
 
 
-def _bodies(ax, steps, scene, i):
-    """Bodies of E, O and S at simulation step i (psi = 0 for S)."""
+def _bodies(ax, steps, scene, i, size=SIZE_TAG, beside=False):
+    """Bodies of E, O and S at simulation step i (psi = 0 for S), named as in _body."""
     for name in ("E", "O", "S"):
         p_x, p_y = steps[name][i, :2]
         psi = 0.0 if name == "S" else steps[name][i, 2]
-        _body(ax, p_x, p_y, psi, scene[f"L_{name}"], scene[f"W_{name}"], COLORS[name], name)
+        _body(ax, p_x, p_y, psi, scene[f"L_{name}"], scene[f"W_{name}"], COLORS[name], name, size, beside)
 
 
 def _point(ax, x, y, color, label):
@@ -300,12 +323,16 @@ def render_compute_time(out: Path):
         plt.close(fig)
 
 
-def _panel_title(ax, title, note):
-    """Bold panel name with a muted note after it, left-aligned above the axes."""
+def _panel_title(ax, title, notes, alert=None):
+    """Bold panel name, the muted notes after it and, in ink, an ``alert``; left-aligned
+    above the axes."""
     head = ax.annotate(title, (0, 1), xycoords="axes fraction", xytext=(0, 6),
                        textcoords="offset points", color=INK, fontsize=ANIM_TITLE, weight="bold")
-    ax.annotate(note, (1, 0), xycoords=head, xytext=(8, 0), textcoords="offset points",
-                color=MUTED, fontsize=ANIM_SMALL, va="baseline")
+    note = ax.annotate(SEPARATOR.join(notes), (1, 0), xycoords=head, xytext=(8, 0),
+                       textcoords="offset points", color=MUTED, fontsize=ANIM_SMALL, va="baseline")
+    if alert:
+        ax.annotate(alert, (1, 0), xycoords=note, xytext=(8, 0), textcoords="offset points",
+                    color=INK, fontsize=ANIM_SMALL, weight="bold", va="baseline")
 
 
 def _applied_pair(cycle):
@@ -336,9 +363,37 @@ def _runs(values):
             first = k
 
 
+def _mode(cycle, name):
+    """Planning mode of a vehicle in a cycle: FCP or OAP, or Fallback once the pair is in it."""
+    return FALLBACK if cycle["fallback"] else cycle.get("modes", {}).get(name, "")
+
+
+def _badge(mode, name, pad):
+    """Text of a mode badge and its text properties: OAP filled with the vehicle colour, FCP
+    outlined in it, Fallback filled with the critical colour and marked with a warning sign
+    (so the mode is never told by colour alone)."""
+    color = COLORS[name]
+    face, edge, ink = {"OAP": (color, color, "white"),
+                       FALLBACK: (CRITICAL, CRITICAL, "white")}.get(mode, (SURFACE, color, INK))
+    text = f"\N{WARNING SIGN} {mode.upper()}" if mode == FALLBACK else mode
+    return text, {"color": ink, "weight": "bold",
+                  "bbox": {"boxstyle": f"round,pad={pad}", "facecolor": face, "edgecolor": edge,
+                           "linewidth": BADGE_LINE}}
+
+
+def _driving(cycle, mode, label):
+    """What a vehicle does in a cycle, in words: its mode, then the candidate it drives
+    (``label``; the kept one in a cycle that keeps the previous pair, none in Fallback)."""
+    text = MODE_NAMES.get(mode, "")
+    if cycle["fallback"] or label is None:
+        return text
+    return f"{text}  \N{RIGHTWARDS ARROW}  {label} {CANDIDATE_NAMES.get(label, '')}"
+
+
 def _view(steps, scene, stride, n_cycles):
-    """Window (behind, ahead) around E in metres, the same in every frame. It holds the bodies
-    of E and O and every trajectory drawn in any cycle, up to the largest window."""
+    """Whole range (behind, ahead) around E in metres, the same in every frame. It holds the
+    close-up, the bodies of E and O and every trajectory drawn in any cycle, up to the largest
+    range."""
     x_E = steps["E"][: n_cycles * stride : stride, 0]
     rel_O = steps["O"][: n_cycles * stride : stride, 0] - x_E
     paths = [steps[key][..., 0] - x_E.reshape((-1,) + (1,) * (steps[key].ndim - 2))
@@ -348,30 +403,39 @@ def _view(steps, scene, stride, n_cycles):
     front = max(scene["L_E"] / 2, scene["L_O"] / 2 + rel_O.max(), drawn.max())
     behind, ahead = (min(np.ceil((reach + VIEW_MARGIN) / VIEW_STEP) * VIEW_STEP, limit)
                      for reach, limit in ((rear, VIEW_BEHIND_MAX), (front, VIEW_AHEAD_MAX)))
-    return float(behind), float(ahead)
+    return float(max(behind, CLOSE_BEHIND)), float(max(ahead, CLOSE_AHEAD))
 
 
-def _layout(scene, behind, ahead, rows, vehicles=2):
-    """Figure height and the boxes (left, bottom, width, height) of the timeline, the top view
-    and the header, in inches. The height of the top view follows from its width, so that one
-    metre has the same length along and across the road."""
+def _layout(scene, behind, ahead, rows):
+    """Figure height and the boxes (left, bottom, width, height) of the whole range ("road"),
+    the close-up and the header, in inches. The height of each view follows from its width, so
+    that one metre has the same length along and across the road."""
     width = ANIM_WIDTH - ANIM_LEFT - ANIM_RIGHT
-    road = width * (3 * scene["W_lane"] + 2 * ROAD_MARGIN) / (behind + ahead)
-    timeline = vehicles * TIMELINE_ROW
-    road_bottom = ANIM_BOTTOM + timeline + PANEL_TITLE + RULER_SPACE
-    header_bottom = road_bottom + road + PANEL_TITLE
-    header = rows * HEADER_ROW
-    boxes = {"timeline": (ANIM_LEFT, ANIM_BOTTOM, width, timeline),
-             "road": (ANIM_LEFT, road_bottom, width, road),
+    across = 3 * scene["W_lane"] + 2 * ROAD_MARGIN
+    road = width * across / (behind + ahead)
+    closeup = width * across / (CLOSE_BEHIND + CLOSE_AHEAD)
+    closeup_bottom = ANIM_BOTTOM + road + STRIP_TITLE + RULER_SPACE
+    header_bottom = closeup_bottom + closeup + PANEL_TITLE
+    header = HEADER_ROW + (rows - 1) * COST_ROW
+    boxes = {"road": (ANIM_LEFT, ANIM_BOTTOM, width, road),
+             "closeup": (ANIM_LEFT, closeup_bottom, width, closeup),
              "header": (ANIM_LEFT, header_bottom, width, header)}
     return header_bottom + header + HEADER_PAD, boxes
 
 
-def _ruler(ax, x_E, behind, ahead):
-    """Longitudinal axis of the top view: distance from E, which stays at the same place."""
-    offsets = np.arange(np.ceil(-behind / RULER_STEP), np.floor(ahead / RULER_STEP) + 1) * RULER_STEP
+def _ruler(ax, x_E, behind, ahead, step):
+    """Longitudinal axis of a view: distance from E, which stays at the same place."""
+    offsets = np.arange(np.ceil(-behind / step), np.floor(ahead / step) + 1) * step
     ax.set_xticks(x_E + offsets, [f"{offset:+.0f}".replace("-", MINUS) if offset else "0" for offset in offsets])
-    ax.set_xlabel("distance from E along the road [m]")
+
+
+def _beyond(steps, scene, i, x0, x1):
+    """(name, p_x, p_y) of O and S where the body is outside the window [x0, x1]."""
+    for name in ("O", "S"):
+        x, y = steps[name][i, :2]
+        half = scene[f"L_{name}"] / 2
+        if x + half < x0 or x1 < x - half:
+            yield name, x, y
 
 
 def _outside(steps, scene, i, x0, x1):
@@ -379,32 +443,73 @@ def _outside(steps, scene, i, x0, x1):
     and its lane, e.g. "S 340 m ahead in lane 2"."""
     x_E = steps["E"][i, 0]
     notes = []
-    for name in ("O", "S"):
-        x, y = steps[name][i, :2]
-        half = scene[f"L_{name}"] / 2
-        if x0 <= x + half and x - half <= x1:
-            continue
+    for name, x, y in _beyond(steps, scene, i, x0, x1):
         side = "ahead" if x > x_E else "behind"
         lane = 2 - round(y / scene["W_lane"])       # lane centres are (2 - n) W_lane (scenario.tex Sec. 1)
         notes.append(f"{name} {abs(x - x_E):.0f} m {side} in lane {lane}")
     return notes
 
 
-def _chips(ax, chips):
-    """Candidate labels at the trajectory end points (filled: selected). A label that would
-    cover one already placed moves further along the road, so it stays in the lane of its end
-    point; selected ones are placed first and so stay next to their end point.
-    chips: (x, y, label, color, chosen) in data coordinates."""
-    to_points = 72.0 / ax.figure.dpi
+def _edge_chips(ax, steps, scene, i, x0, x1):
+    """Names O and S at the edge of the window [x0, x1] that they are beyond, at their lateral
+    position, with the distance from E, e.g. "S 340 m ahead of E". Chips at the same edge
+    and in the same lane are stacked downwards."""
+    x_E = steps["E"][i, 0]
+    low, high = ax.get_ylim()
     placed = []
-    for x, y, label, color, chosen in sorted(chips, key=lambda chip: (not chip[4], chip[0])):
+    for name, x, y in _beyond(steps, scene, i, x0, x1):
+        behind = x < x0
+        text = f"{name} {abs(x - x_E):.0f} m " + ("behind E" if behind else "ahead of E")
+        text = f"{LEFT_ARROW} {text}" if behind else f"{text} {RIGHT_ARROW}"
+        below = sum(side == behind and abs(lane - y) < scene["W_lane"] / 2 for side, lane in placed)
+        placed.append((behind, y))
+        ax.annotate(text, (x0 if behind else x1, min(max(y, low), high)),
+                    xytext=(EDGE_GAP if behind else -EDGE_GAP, -below * EDGE_PITCH),
+                    textcoords="offset points", ha="left" if behind else "right", va="center",
+                    color="white", fontsize=ANIM_SMALL, weight="bold", zorder=7, gid=EDGE_GID,
+                    annotation_clip=False,
+                    bbox={"boxstyle": f"round,pad={EDGE_PAD}", "facecolor": COLORS[name],
+                          "edgecolor": COLORS[name]})
+
+
+def _mode_tags(ax, steps, scene, i, cycle):
+    """Mode badge behind the bodies of E and O, the same badge as in the header."""
+    for name in ("E", "O"):
+        x, y = steps[name][i, :2]
+        text, style = _badge(_mode(cycle, name), name, TAG_PAD)
+        ax.annotate(text, (x - scene[f"L_{name}"] / 2, y), xytext=(-TAG_GAP, 0),
+                    textcoords="offset points", ha="right", va="center", fontsize=ANIM_TAG,
+                    zorder=6, annotation_clip=False, clip_on=True, **style)
+
+
+def _chips(ax, paths):
+    """Candidate labels (filled: selected). A label sits at the end point of its trajectory, or
+    where the trajectory leaves the window at the right edge. A label that would cover one
+    already placed, or a vehicle named at the edge (_edge_chips), moves along the road, away
+    from the right edge if it is next to it, so it stays at the lateral position of its
+    anchor; selected ones are placed first and so stay next to their anchor. A trajectory that
+    does not enter the window has no label.
+    paths: (path, label, color, chosen), path with rows (p_x, p_y)."""
+    to_points = 72.0 / ax.figure.dpi
+    x0, x1 = ax.get_xlim()
+    edge = ax.transData.transform((x1, 0.0))[0] * to_points
+    renderer = ax.figure.canvas.get_renderer()
+    taken = [text.get_window_extent(renderer).extents * to_points
+             for text in ax.texts if text.get_gid() == EDGE_GID]      # (left, bottom, right, top)
+    half = CHIP_PITCH / 2
+    for path, label, color, chosen in sorted(paths, key=lambda item: (not item[3], item[0][-1, 0])):
+        if path[-1, 0] < x0 or x1 < path[0, 0]:
+            continue
+        x, y = path[-1] if path[-1, 0] <= x1 else (x1, np.interp(x1, path[:, 0], path[:, 1]))
         across, height = ax.transData.transform((x, y)) * to_points
-        shift = CHIP_SHIFT
-        while any(abs(across + shift - a) < CHIP_PITCH and abs(height - b) < CHIP_PITCH for a, b in placed):
-            shift += CHIP_PITCH
-        placed.append((across + shift, height))
+        step = CHIP_PITCH if across + CHIP_SHIFT + CHIP_PITCH <= edge else -CHIP_PITCH
+        shift = CHIP_SHIFT if step > 0 else -CHIP_SHIFT
+        while any(left - half < across + shift < right + half and bottom - half < height < top + half
+                  for left, bottom, right, top in taken):
+            shift += step
+        taken.append((across + shift - half, height - half, across + shift + half, height + half))
         ax.annotate(label, (x, y), xytext=(shift, 0), textcoords="offset points",
-                    ha="center", va="center_baseline", fontsize=SIZE_TAG, zorder=6 if chosen else 5,
+                    ha="center", va="center_baseline", fontsize=ANIM_CHIP, zorder=6 if chosen else 5,
                     color="white" if chosen else INK, weight="bold" if chosen else "normal",
                     annotation_clip=False,
                     bbox={"boxstyle": "round,pad=0.2", "facecolor": color if chosen else SURFACE,
@@ -419,113 +524,64 @@ def _cost_slot(cand, chosen):
     return f"{cand['label']} {cost}", (INK if chosen else MUTED), ("bold" if chosen else "normal")
 
 
-def _header(ax, width, rows, cycle, speeds, outside):
-    """Header in inch coordinates. Row 1: time, then mode, selected candidate and speed of E
-    and O (in bold instead of the candidate: Fallback, or "previous kept" in a cycle that
-    missed the deadline), then the notes: vehicles that missed the deadline and vehicles
-    outside the view (``outside``).
+def _header(ax, width, rows, cycle, speeds, driven):
+    """Header in inch coordinates. Row 1: time, then for E and O the mode badge, the mode and
+    the candidate the vehicle drives in words (``driven``: its label) and the speed.
     Row 2 (rows == 2): cost of every candidate, the selected one in bold."""
     ax.clear()
     ax.set_axis_off()
     ax.set_xlim(0, width)
-    ax.set_ylim(0, rows * HEADER_ROW)
-    top = (rows - 0.5) * HEADER_ROW
+    ax.set_ylim(0, HEADER_ROW + (rows - 1) * COST_ROW)
+    top = (rows - 1) * COST_ROW + HEADER_ROW / 2
     ax.text(0, top, f"t = {cycle['t']:.1f} s", color=INK, fontsize=ANIM_TIME, weight="bold",
             va="center_baseline")
-    names = ("E", "O")
     pair = _applied_pair(cycle) or (None, None)
-    kept = bool(cycle.get("kept_previous"))
     if rows > 1 and "candidates" in cycle:
-        ax.text(0, HEADER_ROW / 2, "candidate cost", color=MUTED, fontsize=ANIM_SMALL,
+        ax.text(0, COST_ROW / 2, "candidate cost", color=MUTED, fontsize=ANIM_SMALL,
                 va="center_baseline")
-    notes = []
-    if kept:
-        notes.append("deadline missed: " + ", ".join(n for n in names if cycle.get("deadline_missed", {}).get(n)))
-    if outside:
-        notes.append("outside the view: " + ", ".join(outside))
-    ax.text(HEADER_BLOCK_X + len(names) * HEADER_BLOCK_WIDTH, top, "   \N{MIDDLE DOT}   ".join(notes),
-            color=MUTED, fontsize=ANIM_TEXT, va="center_baseline")
-    for j, name in enumerate(names):
+    for j, name in enumerate(("E", "O")):
         x = HEADER_BLOCK_X + j * HEADER_BLOCK_WIDTH
-        ax.plot(x + HEADER_NAME / 4, top, "s", color=COLORS[name], markersize=ANIM_SMALL, clip_on=False)
-        ax.text(x + HEADER_NAME, top, name, color=INK, fontsize=ANIM_TITLE, weight="bold",
+        ax.plot(x + HEADER_SWATCH, top, "s", color=COLORS[name], markersize=ANIM_TITLE, clip_on=False)
+        ax.text(x + HEADER_NAME, top, name, color=INK, fontsize=ANIM_NAME, weight="bold",
                 va="center_baseline")
-        ax.text(x + HEADER_MODE, top, cycle.get("modes", {}).get(name, ""), color=MUTED,
-                fontsize=ANIM_TEXT, va="center_baseline")
-        pick = "previous kept" if kept else "Fallback" if pair[j] is None else f"selected {pair[j]}"
-        ax.text(x + HEADER_PICK, top, pick, color=INK, fontsize=ANIM_TEXT,
-                weight="bold" if pair[j] is None else "normal", va="center_baseline")
-        ax.text(x + HEADER_SPEED, top, f"{speeds[name]:.1f} m/s", color=MUTED, fontsize=ANIM_TEXT,
-                va="center_baseline")
+        mode = _mode(cycle, name)
+        text, style = _badge(mode, name, BADGE_PAD)
+        badge = ax.text(x + HEADER_MODE, top, text, fontsize=ANIM_MODE, va="center_baseline", **style)
+        doing = ax.annotate(_driving(cycle, mode, driven[name]), (1, 0), xycoords=badge,
+                            xytext=(HEADER_GAP, 0), textcoords="offset points", color=INK,
+                            fontsize=ANIM_TEXT, va="bottom")
+        ax.annotate(f"{speeds[name]:.1f} m/s", (1, 0), xycoords=doing, xytext=(HEADER_GAP, 0),
+                    textcoords="offset points", color=MUTED, fontsize=ANIM_TEXT, va="bottom")
         if rows > 1:
             for slot, cand in enumerate(cycle.get("candidates", {}).get(name, [])):
                 text, color, weight = _cost_slot(cand, cand["label"] == pair[j])
-                ax.text(x + HEADER_NAME + slot * HEADER_SLOT, HEADER_ROW / 2, text, color=color,
+                ax.text(x + HEADER_MODE + slot * HEADER_SLOT, COST_ROW / 2, text, color=color,
                         fontsize=ANIM_SMALL, weight=weight, va="center_baseline")
 
 
-def _timeline(ax, cycles, h):
-    """Candidate that E and O drive in every cycle of the run, one bar per run of equal labels
-    (grey: Fallback; a tick above a bar: deadline missed, previous pair kept).
-    Returns move(t): it puts the cursor at time t and washes out the cycles still to come."""
-    names = ("E", "O")
-    start, end = cycles[0]["t"], cycles[-1]["t"] + h
-    per_second = ax.get_window_extent().width * 72.0 / ax.figure.dpi / (end - start)   # [pt/s]
-    ax.set_xlim(start, end)
-    ax.set_ylim(-0.5, len(names) - 0.5)
-    for j, name in enumerate(names):
-        y = len(names) - 1 - j
-        labels = ["Fallback" if cycle["fallback"] else label
-                  for cycle, label in zip(cycles, _driven_labels(cycles, j))]
-        for first, last, label in _runs(labels):
-            if label is None:
-                continue
-            left, right = cycles[first]["t"], cycles[last]["t"] + h
-            fallback = label == "Fallback"
-            ax.barh(y, right - left, left=left, height=TIMELINE_BAR, color=GRID if fallback else COLORS[name],
-                    edgecolor=SURFACE, linewidth=TIMELINE_GAP, zorder=2)
-            if (right - left) * per_second >= (len(label) * TEXT_WIDTH + 1) * TIMELINE_TEXT:
-                ax.text((left + right) / 2, y, label, color=INK if fallback else "white", ha="center",
-                        va="center_baseline", fontsize=TIMELINE_TEXT, weight="bold", zorder=3)
-        missed = [cycle["t"] + h / 2 for cycle in cycles if cycle.get("kept_previous")]
-        ax.plot(missed, np.full(len(missed), y + TIMELINE_BAR / 2), "|", color=INK, markersize=4,
-                markeredgewidth=1.0, zorder=3)
-    ax.set_yticks(range(len(names)), names[::-1])
-    ax.tick_params(axis="y", length=0, pad=6, labelcolor=INK)
-    ax.spines["left"].set_visible(False)
-    ax.grid(False)
-    ax.set_xlabel("t [s]")
-    note = "candidate driven in each cycle of the run \N{MIDDLE DOT} line: time shown above"
-    if any(cycle["fallback"] for cycle in cycles):
-        note += " \N{MIDDLE DOT} grey: Fallback"
-    if any(cycle.get("kept_previous") for cycle in cycles):
-        note += " \N{MIDDLE DOT} tick: deadline missed, previous pair kept"
-    _panel_title(ax, "Timeline", note)
-    cursor = []
-
-    def move(t):
-        while cursor:
-            cursor.pop().remove()
-        cursor.append(ax.axvspan(t, end, facecolor=SURFACE, alpha=TIMELINE_WASH, linewidth=0, zorder=4))
-        cursor.append(ax.axvline(t, color=INK, linewidth=1.2, zorder=5))
-
-    return move
+def _stroke(style, detail):
+    """Line style of a view: as given in the close-up (``detail``), thinner in the whole range."""
+    return style if detail else {**style, "linewidth": style["linewidth"] * STRIP_LINE}
 
 
 def _animate(out: Path, name: str, draw, legend, fps: int, cost_row: bool = False):
-    """One frame per planning cycle: a header, a top view that follows E and a timeline.
+    """One frame per planning cycle: a header, a close-up that follows E and the whole range.
 
-    The top view has equal axes, so bodies and distances are drawn to scale; its window is
-    the same in every frame (see _view). draw(ax, steps, k, i, cycle, mark) adds the
-    trajectories of cycle k, whose first simulation step is i; mark(plan, color) puts the
-    position marks of a tracked trajectory every MARK_PERIOD from the time of the frame.
+    Both views have equal axes, so bodies and distances are drawn to scale. The close-up shows
+    CLOSE_BEHIND behind and CLOSE_AHEAD ahead of E; the whole range is the same in every frame
+    (see _view) and marks the close-up with a box. draw(ax, steps, k, i, cycle, mark) adds the
+    trajectories of cycle k, whose first simulation step is i, to a view. In the close-up,
+    mark(plan, color) puts the position marks of a tracked trajectory every MARK_PERIOD from
+    the time of the frame; in the whole range mark is None and draw adds thin lines only.
     ``legend`` lists (label, Line2D properties) of the line styles that draw uses."""
     steps, cycles, metrics = load(out)
     scene, h = metrics["config"]["scene"], metrics["config"]["planner"]["h"]
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
+    from matplotlib.patches import Rectangle
     from PIL import Image
 
+    names = ("E", "O")
     stride = round(h / scene["dt_sim"])
     per = max(round(MARK_PERIOD / h), 1)
     rows = 2 if cost_row else 1
@@ -534,6 +590,7 @@ def _animate(out: Path, name: str, draw, legend, fps: int, cost_row: bool = Fals
     legend = [*legend, (f"planned position every {MARK_PERIOD:g} s", {"color": MUTED, **dot})]
     handles = [Line2D([], [], **style) for _, style in legend]
     behind, ahead = _view(steps, scene, stride, len(cycles))
+    driven = [_driven_labels(cycles, j) for j in range(len(names))]
     # A kept trajectory started `age` planning periods before the frame.
     ages, age = [], 0
     for cycle in cycles:
@@ -543,30 +600,51 @@ def _animate(out: Path, name: str, draw, legend, fps: int, cost_row: bool = Fals
     with _style(ANIM_TEXT, ANIM_SMALL):
         height, boxes = _layout(scene, behind, ahead, rows)
         fig = plt.figure(figsize=(ANIM_WIDTH, height), dpi=ANIM_DPI)
-        timeline, road, header = (
+        road, close, header = (
             fig.add_axes((left / ANIM_WIDTH, bottom / height, width / ANIM_WIDTH, size / height))
-            for left, bottom, width, size in (boxes[key] for key in ("timeline", "road", "header")))
-        move_cursor = _timeline(timeline, cycles, h)
+            for left, bottom, width, size in (boxes[key] for key in ("road", "closeup", "header")))
         for k, cycle in enumerate(cycles):
-            road.clear()
             i = k * stride
             x_E = steps["E"][i, 0]
-            _road(road, scene, x_E - behind, x_E + ahead, marks=True)
-            _ruler(road, x_E, behind, ahead)
-            _bodies(road, steps, scene, i)
+            x0, x1 = x_E - CLOSE_BEHIND, x_E + CLOSE_AHEAD
+
+            close.clear()
+            _road(close, scene, x0, x1, marks=True)
+            _ruler(close, x_E, CLOSE_BEHIND, CLOSE_AHEAD, CLOSE_RULER_STEP)
+            _bodies(close, steps, scene, i, size=ANIM_BODY)
+            _mode_tags(close, steps, scene, i, cycle)
+            _edge_chips(close, steps, scene, i, x0, x1)
 
             def mark(plan, color, first=ages[k] + per):
-                road.plot(plan[first::per, 0], plan[first::per, 1], color=color, zorder=3.5, **dot)
+                close.plot(plan[first::per, 0], plan[first::per, 1], color=color, zorder=3.5, **dot)
 
-            draw(road, steps, k, i, cycle, mark)
-            _header(header, boxes["header"][2], rows, cycle, {n: steps[n][i, 3] for n in ("E", "O")},
-                    _outside(steps, scene, i, x_E - behind, x_E + ahead))
-            _panel_title(road, "Top view", "drawn to scale \N{MIDDLE DOT} follows E")
-            road.legend(handles, [label for label, _ in legend], loc="lower right",
-                        bbox_to_anchor=(1.0, 1.0), ncols=len(legend), borderaxespad=0.3,
-                        borderpad=0, handlelength=3.4, columnspacing=1.6,
-                        fontsize=ANIM_SMALL, labelcolor=MUTED)
-            move_cursor(cycle["t"])
+            draw(close, steps, k, i, cycle, mark)
+            missed = ", ".join(n for n in names if cycle.get("deadline_missed", {}).get(n))
+            _panel_title(close, "Close-up", ["drawn to scale", "follows E", "distance from E [m]"],
+                         f"deadline missed: {missed} \N{RIGHTWARDS ARROW} previous pair kept"
+                         if cycle.get("kept_previous") else None)
+            close.legend(handles, [label for label, _ in legend], loc="upper right",
+                         bbox_to_anchor=(1.0, -LEGEND_DROP / boxes["closeup"][3]), ncols=len(legend),
+                         borderaxespad=0, borderpad=0, handlelength=3.4, columnspacing=1.6,
+                         fontsize=ANIM_SMALL, labelcolor=MUTED)
+
+            road.clear()
+            _road(road, scene, x_E - behind, x_E + ahead, marks=True)
+            road.set_yticks([])
+            _ruler(road, x_E, behind, ahead, RULER_STEP)
+            road.tick_params(axis="x", labelsize=STRIP_TEXT)
+            _bodies(road, steps, scene, i, size=STRIP_TEXT, beside=True)
+            draw(road, steps, k, i, cycle, None)
+            low, high = road.get_ylim()
+            road.add_patch(Rectangle((x0, low), x1 - x0, high - low, fill=False, edgecolor=INK,
+                                     linewidth=BOX_LINE, zorder=6, clip_on=False))
+            outside = _outside(steps, scene, i, x_E - behind, x_E + ahead)
+            _panel_title(road, "Whole range",
+                         ["drawn to scale", "box: close-up", "distance from E [m]"]
+                         + (["outside: " + ", ".join(outside)] if outside else []))
+
+            _header(header, boxes["header"][2], rows, cycle, {n: steps[n][i, 3] for n in names},
+                    {n: driven[j][k] for j, n in enumerate(names)})
             fig.canvas.draw()
             frames.append(Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3]))
         plt.close(fig)
@@ -575,12 +653,13 @@ def _animate(out: Path, name: str, draw, legend, fps: int, cost_row: bool = Fals
 
 
 def render_gif(out: Path, fps: int = 10):
-    style = {"linewidth": 1.5, "linestyle": PLAN_DASH}
+    style = {"linewidth": 2.0, "linestyle": PLAN_DASH}
 
     def draw(ax, steps, k, i, cycle, mark):
         for j, name in enumerate(("E", "O")):
-            ax.plot(*steps["planned"][k, j].T, color=COLORS[name], zorder=2, **style)
-            mark(steps["planned"][k, j], COLORS[name])
+            ax.plot(*steps["planned"][k, j].T, color=COLORS[name], zorder=2, **_stroke(style, mark))
+            if mark:
+                mark(steps["planned"][k, j], COLORS[name])
 
     _animate(out, "episode.gif", draw, [("tracked plan", {"color": MUTED, **style})], fps)
 
@@ -588,17 +667,19 @@ def render_gif(out: Path, fps: int = 10):
 def render_candidates_gif(out: Path, fps: int = 10):
     """Every feasible candidate of E and O per cycle: selected pair solid, the others faint dashed.
     The dashed lines are wider than the solid one so that they stay visible where they overlap.
-    End points carry the label (filled: selected); the header lists each candidate's cost
-    (bold: selected). The selected pair is the tracked plan and carries the position marks.
+    In the close-up a candidate carries its label at its end point, or where it leaves the
+    window (filled: selected); the header lists each candidate's cost (bold: selected). The
+    selected pair is the tracked plan and carries the position marks.
     In a cycle that applies no new pair (Fallback, or a missed deadline that keeps the previous
     pair) the tracked trajectory is dotted and no candidate is highlighted."""
     steps, cycles, metrics = load(out)
     planner = metrics["config"]["planner"]
     horizon = np.arange(planner["N"] + 1) * planner["h"]
-    selected = {"linewidth": 1.8, "linestyle": "-"}
-    other = {"linewidth": 2.8, "linestyle": PLAN_DASH, "alpha": 0.45}
+    selected = {"linewidth": 2.4, "linestyle": "-"}
+    other = {"linewidth": 3.4, "linestyle": PLAN_DASH, "alpha": 0.45}
     prediction = {"color": COLORS["S"], "linewidth": 2.4, "linestyle": PREDICTION_DASH, "alpha": 0.6}
-    reference = {"linewidth": 1.5, "linestyle": ":"}
+    reference = {"linewidth": 2.0, "linestyle": ":"}
+    end = {"marker": "|", "markersize": 10, "markeredgewidth": 2}
     legend = [("selected", {"color": MUTED, **selected}), ("other feasible", {"color": MUTED, **other})]
     if np.any(steps["S"][:, 2] != 0.0):      # a stopped S has no path to draw
         legend.append(("S predicted", prediction))
@@ -613,25 +694,28 @@ def render_candidates_gif(out: Path, fps: int = 10):
         # (the obstacle model the planners use).
         s_x, s_y, s_v = steps["S"][i]
         s_path = s_x + s_v * horizon
-        ax.plot(s_path, np.full_like(s_path, s_y), zorder=2, **prediction)
-        ax.plot(s_path[-1], s_y, "|", color=COLORS["S"], markersize=10, markeredgewidth=2, zorder=3)
+        ax.plot(s_path, np.full_like(s_path, s_y), zorder=2, **_stroke(prediction, mark))
+        ax.plot(s_path[-1], s_y, color=COLORS["S"], zorder=3,
+                **(end if mark else {**end, "markersize": end["markersize"] * STRIP_LINE}))
         applied = _applied_pair(cycle)
         pair = applied or (None, None)
-        chips = []
+        labels = []
         for j, name in enumerate(("E", "O")):
             color = COLORS[name]
             if not applied:
-                ax.plot(*steps["planned"][k, j].T, color=color, zorder=3, **reference)
-            mark(steps["planned"][k, j], color)
+                ax.plot(*steps["planned"][k, j].T, color=color, zorder=3, **_stroke(reference, mark))
+            if mark:
+                mark(steps["planned"][k, j], color)
             for s, cand in enumerate(cycle.get("candidates", {}).get(name, [])):
                 path = steps["candidates"][k, j, s]
                 if not cand["feasible"] or np.isnan(path).any():
                     continue
                 chosen = cand["label"] == pair[j]
                 ax.plot(path[:, 0], path[:, 1], color=color, zorder=3 if chosen else 2,
-                        **(selected if chosen else other))
-                chips.append((path[-1, 0], path[-1, 1], cand["label"], color, chosen))
-        _chips(ax, chips)
+                        **_stroke(selected if chosen else other, mark))
+                labels.append((path, cand["label"], color, chosen))
+        if mark:
+            _chips(ax, labels)
 
     _animate(out, "candidates.gif", draw, legend, fps, cost_row=True)
 

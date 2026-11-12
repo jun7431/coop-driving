@@ -77,3 +77,59 @@ def test_animations_have_one_frame_per_planning_cycle(tmp_path):
     for name in ("episode.gif", "candidates.gif"):
         with Image.open(out / name) as image:
             assert image.n_frames == len(cycles)
+
+
+def test_top_view_has_the_same_scale_along_and_across_the_road():
+    """Bodies are drawn to scale: one metre takes the same length on both axes of the top view."""
+    from coop.viz import ROAD_MARGIN, _layout
+
+    scene = load_config().scene
+    sizes = {"W_lane": scene.W_lane}
+    for behind, ahead, rows in ((110.0, 180.0, 1), (40.0, 95.0, 2)):
+        height, boxes = _layout(sizes, behind, ahead, rows)
+        _, bottom, width, road = boxes["road"]
+        assert width / (behind + ahead) == pytest.approx(road / (3 * scene.W_lane + 2 * ROAD_MARGIN))
+        assert 0.0 < bottom and bottom + road < height
+
+
+def test_view_holds_both_vehicles_and_every_drawn_trajectory(tmp_path):
+    """The window of the top view is the same in every frame and nothing drawn leaves it."""
+    from coop.viz import _view, load
+
+    steps, cycles, metrics = load(_saved_run(tmp_path))
+    scene = metrics["config"]["scene"]
+    stride = round(metrics["config"]["planner"]["h"] / scene["dt_sim"])
+    behind, ahead = _view(steps, scene, stride, len(cycles))
+    for k in range(len(cycles)):
+        x_E = steps["E"][k * stride, 0]
+        drawn = np.r_[steps["planned"][k, ..., 0].ravel(), steps["candidates"][k, ..., 0].ravel()]
+        drawn = drawn[np.isfinite(drawn)]
+        for name in ("E", "O"):
+            x, half = steps[name][k * stride, 0], scene[f"L_{name}"] / 2
+            drawn = np.r_[drawn, x - half, x + half]
+        assert x_E - behind <= drawn.min() and drawn.max() <= x_E + ahead
+
+
+def test_timeline_labels_follow_kept_and_fallback_cycles():
+    """A cycle that keeps the previous pair still drives it; a Fallback cycle drives no candidate."""
+    from coop.viz import _driven_labels, _runs
+
+    cycles = [{"fallback": False, "decision": {"pair": ["L", "C"]}},
+              {"fallback": False, "kept_previous": True, "decision": {"pair": ["K", "A"]}},
+              {"fallback": False, "decision": {"pair": ["K", "C"]}},
+              {"fallback": True, "decision": {"pair": None}},
+              {"fallback": True}]
+    assert _driven_labels(cycles, 0) == ["L", "L", "K", None, None]
+    assert _driven_labels(cycles, 1) == ["C", "C", "C", None, None]
+    assert list(_runs(_driven_labels(cycles, 0))) == [(0, 1, "L"), (2, 2, "K"), (3, 4, None)]
+
+
+def test_vehicles_outside_the_view_are_named_with_distance_and_lane():
+    from coop.viz import _outside
+
+    scene = load_config().scene
+    sizes = {"W_lane": scene.W_lane, "L_O": scene.L_O, "L_S": scene.L_S}
+    steps = {"E": np.array([[50.0, 0.0, 0.0, 30.0]]), "O": np.array([[-40.0, scene.W_lane, 0.0, 35.0]]),
+             "S": np.array([[400.0, 0.0, 0.0]])}
+    assert _outside(steps, sizes, 0, -60.0, 230.0) == ["S 350 m ahead in lane 2"]
+    assert _outside(steps, sizes, 0, 0.0, 500.0) == ["O 90 m behind in lane 1"]

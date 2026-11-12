@@ -315,3 +315,21 @@
 미해결:
 - 명령 로그의 "before clipping" δ가 원격은 δ_lim 적용 후 값, 로컬 구현은 적용 전 값(arctan 결과)이었음. `simulation.tex` 2절 Log 문구만으로는 정해지지 않음. 현재는 원격 방식.
 - 기본 실행 테스트가 실제 계산 시간 때문에 실패함. 이 작업 전 origin/main에서도 같음(전체 실행 5회 모두 1개 또는 4개 실패, test_simulation_loop.py만 실행 3회 중 2회 실패). 원인을 확인한 실행에서는 모두 기본 실행의 cycle 0에서 E의 계산 시간이 63–85 ms로 50 ms를 넘어 t = 0에 Fallback(cause = deadline)으로 들어감(따로 실행하면 cycle 0은 약 21 ms). 전체 실행에서는 `test_same_configuration_reproduces_the_run`의 두 번째 실행에서 발생. 시계를 고정하면 163개 모두 통과.
+
+## 시각화: GIF를 실제 축척 평면도 하나로 재구성 (2026-11-11)
+
+요청: 차량 비율이 맞을 것, 한눈에 다 들어올 것. 시뮬레이션·검사 결과와 무관한 표시 변경. 위 "차체를 실제 비율로 표시", "GIF 디자인 정리" 섹션의 2단 구성(횡축 확대 개요 + 실제 비율 확대)을 대체.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| episode.gif, candidates.gif를 E를 따라가는 평면도 하나로 통합. 두 축의 축척이 같아(등축) 차체(L×W, ψ 회전), 차로 폭, 거리, 궤적이 모두 실제 비율. 횡축 확대는 하지 않음 | `viz.py:_animate`, `_layout` | team(요청: 비율, 한눈에) / AI-provisional: 등축 단일 패널로 해석 | 해당 없음 |
+| 화면 범위(E 뒤, 앞 거리)는 run 전체에서 한 번 정해 모든 프레임에 동일. E·O 차체와 그려지는 모든 궤적(추종 궤적, 후보)이 들어가는 범위에 여유 6 m를 더해 5 m 단위로 올림, 상한은 뒤 150 m, 앞 250 m. 기본 장면은 뒤 110 m, 앞 180 m | `viz.py:_view` | AI-provisional | 해당 없음 |
+| GIF 폭 1800 px(18 in, 100 dpi). 높이는 화면 범위에 따라 정해짐: 기본 장면 episode 1800×345, candidates 1800×381 px, 축척 약 5.9 px/m(차체 30×12 px, 차로 21 px) | `viz.py:ANIM_WIDTH`, `_layout` | AI-provisional | 해당 없음 |
+| 가로축 눈금은 E 기준 상대 거리(50 m 간격). 차선은 도로에 고정된 위치(도색 3 m, 간격 9 m)에 그려 화면이 E를 따라가면 뒤로 흘러감 | `viz.py:_ruler`, `_road` | AI-provisional: 표현 방식 | 해당 없음 |
+| 추종 궤적 위에 그 프레임 시각부터 1 s 간격의 계획 위치를 점으로 표시. 이전 궤적을 유지한 cycle에서는 유지된 궤적에서 현재 시각 이후의 위치 | `viz.py:_animate` (`mark`) | AI-provisional: 표현 방식 | 해당 없음 |
+| 헤더에 E·O의 속도 v 추가. 화면 밖에 있는 차량은 헤더에 거리와 차로를 글로 표기(예: "outside the view: S 400 m ahead in lane 2") | `viz.py:_header`, `_outside` | AI-provisional: 표현 방식 | 해당 없음 |
+| 아래에 타임라인 추가: run 전체에서 E·O가 cycle마다 추종한 후보를 막대로, 프레임 시각을 세로선으로 표시하고 이후 구간은 흐리게. Fallback은 회색 막대, deadline 초과로 이전 쌍을 유지한 cycle은 막대 위 눈금 | `viz.py:_timeline`, `_driven_labels` | AI-provisional: 표현 방식 | 해당 없음 |
+| 후보 끝점 라벨이 겹치면 위아래가 아니라 진행 방향으로 밀어 끝점과 같은 차로에 둠 | `viz.py:_chips` | AI-provisional: 표현 방식 | 해당 없음 |
+| S가 run 내내 정지해 있으면 범례의 "S predicted" 생략. 애니메이션 글자 크기를 키움(시각 14 pt, 본문 10.5 pt). 도로 색을 조금 어둡게, 차선을 흰색으로 변경(scene.png에도 적용) | `viz.py:render_candidates_gif`, 상단 상수 | AI-provisional: 표현 방식 | 해당 없음 |
+
+한계: 기본 장면은 약 290 m 구간을 등축으로 그리므로 도로가 얇은 띠로 보임(차로 약 21 px). O(초기 100 m 뒤)와 5 s 계획 끝점(최대 172 m 앞)을 한 화면에 넣으면서 실제 비율을 지키려면 피할 수 없음. 화면을 더 좁히거나 횡축을 확대하는 방식은 택하지 않음.

@@ -112,7 +112,7 @@ def test_view_holds_both_vehicles_and_every_drawn_trajectory(tmp_path):
 
 def test_timeline_labels_follow_kept_and_fallback_cycles():
     """A cycle that keeps the previous pair still drives it; a Fallback cycle drives no candidate."""
-    from coop.viz import _driven_labels, _runs
+    from coop.viz import _driven_labels
 
     cycles = [{"fallback": False, "decision": {"pair": ["L", "C"]}},
               {"fallback": False, "kept_previous": True, "decision": {"pair": ["K", "A"]}},
@@ -121,7 +121,6 @@ def test_timeline_labels_follow_kept_and_fallback_cycles():
               {"fallback": True}]
     assert _driven_labels(cycles, 0) == ["L", "L", "K", None, None]
     assert _driven_labels(cycles, 1) == ["C", "C", "C", None, None]
-    assert list(_runs(_driven_labels(cycles, 0))) == [(0, 1, "L"), (2, 2, "K"), (3, 4, None)]
 
 
 def test_vehicles_outside_the_view_are_named_with_distance_and_lane():
@@ -238,3 +237,19 @@ def test_candidate_labels_stay_in_the_close_up():
     assert set(anchors) == {"K", "L"}
     np.testing.assert_allclose(anchors["K"], ends_inside[-1])
     np.testing.assert_allclose(anchors["L"], (x1, 3.6 * (x1 - 10.0) / 140.0))
+
+
+def test_tint_mixes_a_colour_with_its_ground():
+    """A candidate that is not selected is drawn in an opaque shade between its vehicle colour
+    and the road colour."""
+    from matplotlib.colors import to_rgb
+
+    from coop.viz import COLORS, OTHER_TINT, ROAD, _tint
+
+    color, ground = to_rgb(COLORS["E"]), to_rgb(ROAD)
+    np.testing.assert_allclose(_tint(COLORS["E"], ROAD, 1.0), color)
+    np.testing.assert_allclose(_tint(COLORS["E"], ROAD, 0.0), ground)
+    shade = _tint(COLORS["E"], ROAD)
+    assert 0.0 < OTHER_TINT < 1.0 and len(shade) == 3
+    for mixed, c, g in zip(shade, color, ground):
+        assert min(c, g) <= mixed <= max(c, g)

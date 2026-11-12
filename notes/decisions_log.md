@@ -352,3 +352,24 @@
 | 기존 테스트는 수정·삭제하지 않음. `_layout`의 `"road"` 상자는 전체 범위를 뜻하도록 이름을 유지하고 `"closeup"`을 추가. 타임라인에만 쓰이던 `_runs`는 테스트가 쓰고 있어 남겨 둠(현재 코드에서는 미사용) | `viz.py:_layout`, `_runs`, `tests/test_viz.py` | AI-provisional: 삭제 승인 전 유지 | 해당 없음 |
 
 한계: 확대 평면도에서는 5 s 궤적의 끝(최대 약 170 m 앞)과 20 m보다 뒤에 있는 O가 보이지 않으며, 전체 범위 평면도로 확인해야 함. 전체 범위의 차체는 약 20×8 px. 같은 차로에 겹쳐 있는 궤적(예: 1차로의 E와 O)은 이전과 같이 나중에 그린 선에 가려짐.
+
+## 시각화: 전체 범위에 후보 라벨 추가, `_runs` 삭제 (2026-11-12)
+
+요청: E·O의 후보 궤적 3개씩이 이전처럼 구분되어 보일 것, `_runs`는 타임라인 전용이 확실하면 삭제. 바로 위 섹션의 "전체 범위는 후보 라벨 없음"과 "`_runs`는 남겨 둠" 두 항목을 대체. 백업 커밋 0c84e1c 이후의 변경.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| candidates.gif의 전체 범위 평면도에도 후보 라벨을 표시. 규칙은 확대 평면도와 같음(끝점, 화면 오른쪽으로 나가면 나가는 지점, 겹치면 진행 방향으로 밀기). 띠의 차로 높이(약 15 px)에 맞춰 글자 7 pt, 간격 12 pt(이전 단일 평면도와 같은 값) | `viz.py:_chips`, `render_candidates_gif`, `STRIP_CHIP`, `STRIP_CHIP_PITCH` | team(요청) / AI-provisional: 크기 | 해당 없음 |
+| `_runs` 삭제. 사용처는 삭제된 `_timeline` 한 곳과 테스트 한 줄뿐이었음(642ce14 기준 확인). `test_timeline_labels_follow_kept_and_fallback_cycles`에서는 `_runs` import와 마지막 assert 한 줄만 삭제하고 `_driven_labels` 검사 두 줄과 테스트 이름은 그대로 둠 | `viz.py`, `tests/test_viz.py` | team(승인) | 해당 없음 |
+
+## 시각화: candidates.gif 후보 선 모양 정리 (2026-11-12)
+
+요청: candidates.gif의 후보 선이 어색해 보이므로 그 부분만 수정. 원인: 선택되지 않은 후보가 굵은 반투명 점선(3.4 pt, alpha 0.45)이어서 (1) 선택 후보 실선과 같은 경로에 겹치면 구슬처럼 보이고 (2) 점선끼리 겹치면 위상이 엇갈려 얼룩지며 (3) E·O가 같은 차로에 있으면 나중에 그린 O의 선이 E의 선을 덮었음. episode.gif, 라벨, 헤더, S 예측선, Fallback·유지 궤적 점선은 변경 없음.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 선택 후보는 굵은 실선(2.6 pt, 끝 둥글게), 선택되지 않은 feasible 후보는 그 아래에 가는 실선(1.8 pt). 이전의 "점선을 실선보다 굵게"(후보 궤적 GIF 섹션)를 대체 | `viz.py:render_candidates_gif` | team(요청) / AI-provisional: 표현 방식 | 해당 없음 |
+| 선택되지 않은 후보의 색은 반투명 대신 불투명한 연한 색(차량 색 60% + 도로 색 40%). 겹쳐도 진해지지 않음 | `viz.py:_tint`, `OTHER_TINT` | AI-provisional | 해당 없음 |
+| E·O의 선이 겹칠 때는 그 프레임에서 앞에 있는 차량의 선을 위에 그림. 각 차량의 선이 자기 차체에서부터 보이고, 뒤 차량의 선은 앞 차량 뒤쪽까지만 보임(1 s 위치 표시와 끝점 라벨은 그대로 보임) | `viz.py:render_candidates_gif`, `LAYER` | AI-provisional | 해당 없음 |
+
+참고: K 후보와 Fallback 참조는 차량이 차로 사이에 있을 때에도 차로 중심선 위에서 시작하는 것으로 그려짐. 저장된 궤적(steps.npz `candidates`, `planned`)을 그대로 그린 것이며 시각화에서 바꾸지 않음.

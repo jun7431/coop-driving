@@ -18,6 +18,9 @@ def test_defaults_match_docs():
     assert scene.v_max == planner.v_x_max == 40
     assert (planner.a_x_max, planner.a_x_soft, planner.k_target) == (6, 2, 30)
     assert (planner.d_2, selection.m_y, selection.m_x, planner.d_safe) == (2.5, 0.5, 10, 15)
+    # controller.tex Sec. 1
+    ctrl, vehicle = config.controller, config.vehicle
+    assert (ctrl.accel_scale, ctrl.delta_max, vehicle.wheelbase, vehicle.l_r, ctrl.a_y_lim) == (6, 0.5, 2.8, 1.4, 3)
 
 
 @pytest.mark.parametrize("override", [
@@ -35,6 +38,11 @@ def test_defaults_match_docs():
     "solver.name=\"NOPE\"",     # solver not installed
     "solver.accept_inaccurate=1",
     "cost.r_a=-1",
+    "controller.curv_scale=0.25",   # removed with the curvature-input model
+    "controller.delta_max=1.6",     # tan(delta) must stay finite
+    "controller.delta_max=0",
+    "vehicle.wheelbase=0",
+    "vehicle.l_r=-0.1",
 ])
 def test_invalid_values_are_rejected(override):
     with pytest.raises(ValueError):

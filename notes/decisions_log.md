@@ -275,3 +275,101 @@
 | 로그 상태 열은 (p_x, p_y, ψ, v) 4개 유지. v_x, v_y는 기록하지 않음 | `simulation.py:astuple_state` | AI-provisional: 출력 형식 유지 | 해당 없음 |
 | contact: ψ만큼 회전한 L_i × W_i 사각형의 분리축 검사. 맞닿음(경계 일치)도 contact로 셈(기존 `<=` 규칙 유지) | `scene.py:contacts, bodies_overlap` | AI-provisional | 미반영 |
 | `boxes_touch`(축 정렬 검사)는 더 이상 쓰이지 않지만 공개 함수라 남겨 둠 | `scene.py:boxes_touch` | AI-provisional | 해당 없음 |
+
+## 시각화: 차체를 실제 비율로 표시 (2026-11-11)
+
+원인: 차량 크기 값은 docs대로(L=5 m, W=2 m) 들어가 있었으나, GIF 축이 가로 2.4 px/m, 세로 12.1 px/m로 세로가 5배 확대되어 있어 5×2 m 차체가 화면에서 가로 12 px × 세로 24 px로 그려졌음. 시뮬레이션·검사 결과와는 무관한 표시 문제.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| episode.gif, candidates.gif를 두 단으로 구성. 위: 기존 개요(300 m 구간, 횡축 확대, 궤적·후보 표시, 차량은 원형 위치 마커). 아래: 실제 비율(1:1 축) 150 m 구간(E 뒤 110 m, 앞 40 m), 차체는 L×W 사각형을 ψ만큼 회전해 표시(접촉 검사와 같은 `scene.body_corners` 사용), 추종 중인 계획은 점선 | `viz.py:_animate/_body` | AI-provisional: 표현 방식 | 해당 없음 |
+| scene.png는 횡축 확대 그림이므로 차체를 그리지 않음. 차체처럼 보이던 사각 마커를 원형 위치 마커로 바꾸고 축 라벨에 축척이 아님을 표기 | `viz.py:_point/render_scene` | AI-provisional: 표현 방식 | 해당 없음 |
+| GIF 크기 810×234 → 1200×404(candidates는 1200×424) px. 구간·크기는 `viz.py` 상단 상수로 둠 | `viz.py` | AI-provisional | 해당 없음 |
+
+## 시각화: GIF 디자인 정리, 개요에도 차체 사각형 (2026-11-11)
+
+요청: 위(전체)·아래(확대) 두 단 구성은 유지하고 디자인을 다듬을 것, 위에도 축척대로 사각형을 그릴 것. 시뮬레이션·검사 결과와 무관한 표시 변경.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 개요(위)에서도 E, O, S를 원형 마커 대신 L×W 사각형(ψ 회전, `scene.body_corners`)으로 그림. 좌표는 축 단위 그대로이므로 횡축이 확대된(기본 설정에서 ×3.6) 개요에서는 세로로 길어 보임. 확대 배율은 패널 제목에 표기 | `viz.py:_bodies/_animate` | team(요청) / AI-provisional: "축척대로"를 "축 단위 그대로"로 해석 | 해당 없음 |
+| 제목 줄을 헤더로 분리: 시각, 차량별 모드·선택 후보(Fallback이면 굵게 Fallback). candidates.gif는 둘째 줄에 후보별 비용(선택은 굵게, infeasible은 글자로 표기). 기존 `*`, `x` 표기는 없앰 | `viz.py:_header/_cost_slot` | AI-provisional: 표현 방식 | 해당 없음 |
+| 패널 제목(Overview / Close-up)과 선 범례를 패널 위에 두고, 개요 아래쪽 여백에 확대 구간을 표시 | `viz.py:_panel_title/_closeup_bracket` | AI-provisional: 표현 방식 | 해당 없음 |
+| 후보 끝점 라벨은 테두리 칩(선택은 채움). 겹칠 때만 위아래로 옮기고 선택 라벨은 끝점에 둠 | `viz.py:_chips` | AI-provisional: 표현 방식 | 해당 없음 |
+| candidates.gif 확대 패널의 추종 계획은 선택 후보와 같은 실선. Fallback cycle은 후보가 기록되어 있어도 추종 중인 Fallback 참조를 두 패널에 점선으로 그림(이전: 후보 기록이 없는 cycle에서만) | `viz.py:render_candidates_gif` | AI-provisional: 표현 방식 | 해당 없음 |
+| 도로 색·차선 표기, 글자 크기 단계, 제목 굵기를 공통 스타일로 조정(scene/states/decisions.png에도 적용). 글꼴은 DejaVu Sans 유지(matplotlib 내장, 환경과 무관하게 같은 결과). GIF 크기 1200×446(candidates 1200×476) px | `viz.py:_style/_road` | AI-provisional | 해당 없음 |
+
+## origin/main 기준 동기화 후 로컬 작업 재적용 (2026-11-11)
+
+배경: 로컬 main(93e17df와 커밋하지 않은 작업)과 origin/main(805cf44)이 kinematic bicycle 전환을 따로 구현해 갈라짐. 로컬 작업 전체를 `backup/local-bicycle-wip-20261111`(afea4e9)에 보관하고 main을 origin/main에 맞춘 뒤, 원격에 없는 로컬 작업만 다시 적용.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 차량 모델·제어기·config·50 ms budget은 원격 구현을 그대로 사용. 같은 내용을 다르게 구현한 로컬 코드(`BicycleState`/`measure`, `[controller]`의 `wheelbase`·`l_r`, `Command.a_raw`/`delta_raw`)와 그에 맞춘 test_control·test_scene 재작성본은 가져오지 않음 | `vehicle.py`, `control.py`, `config.py`, `simulation.py` | team(원격 기준 선택) | 해당 없음 |
+| 위 두 "시각화" 섹션의 GIF 작업(2단 구성, 헤더, 끝점 칩, L×W 차체 사각형, 공통 스타일)을 원격 `viz.py`에 합침. 원격의 `compute_time.png`와 decisions.png의 이전 쌍 이어 그리기는 그대로 둠 | `viz.py` | team(요청) | 해당 없음 |
+| deadline 초과 cycle의 GIF 표시를 새 헤더에 맞춤: 차량별 선택 자리에 굵게 "previous kept", 그 오른쪽에 "deadline missed: 초과한 차량". candidates.gif는 원격과 같이 선택 강조 없이 추종 중인 이전 궤적을 두 패널에 점선으로 그리고 범례에 "kept previous trajectory" 추가. 원격의 제목 문구("deadline missed: previous pair kept", `_status`)는 헤더로 대체 | `viz.py:_header`, `_applied_pair`, `render_candidates_gif` | AI-provisional: 표현 방식 | 해당 없음 |
+| steps.npz에 중심 속도 배열 `E_vel`, `O_vel`(v_x, v_y) 추가. `E`, `O`의 4열(p_x, p_y, ψ, v)은 그대로. 위 "v_x, v_y는 기록하지 않음" 행을 대체 | `simulation.py:StepLog` | AI-provisional: 로그 형식(로컬 작업 재적용) | 해당 없음 |
+| 테스트 재적용: test_viz.py(새 파일), test_simulation_loop.py 3개(플래너 초기값=측정 중심 속도, 입력 제한, 중심 속도 로그), test_config.py(controller.tex 1절 기본값, 거부되어야 하는 값 5개). `wheelbase`·`l_r`는 원격의 `[vehicle]` 키로 바꿔 씀 | `tests/` | AI-provisional: docs에 있는 성질 확인 | 해당 없음 |
+| 가져오지 않음(backup 브랜치에만 있음): `v3.toml`의 `D_obs = 200`, `v_obs = 10`(scenario.tex 기본값 400, 0과 다른 로컬 값), 로컬 docs 수정본(`Appendix.tex` 포함), 로컬 기록 "차량 모델: unicycle → bicycle (docs)"와 "kinematic bicycle 모델 구현" 섹션 | — | team 확인 필요 | 해당 없음 |
+
+미해결:
+- 명령 로그의 "before clipping" δ가 원격은 δ_lim 적용 후 값, 로컬 구현은 적용 전 값(arctan 결과)이었음. `simulation.tex` 2절 Log 문구만으로는 정해지지 않음. 현재는 원격 방식.
+- 기본 실행 테스트가 실제 계산 시간 때문에 실패함. 이 작업 전 origin/main에서도 같음(전체 실행 5회 모두 1개 또는 4개 실패, test_simulation_loop.py만 실행 3회 중 2회 실패). 원인을 확인한 실행에서는 모두 기본 실행의 cycle 0에서 E의 계산 시간이 63–85 ms로 50 ms를 넘어 t = 0에 Fallback(cause = deadline)으로 들어감(따로 실행하면 cycle 0은 약 21 ms). 전체 실행에서는 `test_same_configuration_reproduces_the_run`의 두 번째 실행에서 발생. 시계를 고정하면 163개 모두 통과.
+
+## 시각화: GIF를 실제 축척 평면도 하나로 재구성 (2026-11-11)
+
+요청: 차량 비율이 맞을 것, 한눈에 다 들어올 것. 시뮬레이션·검사 결과와 무관한 표시 변경. 위 "차체를 실제 비율로 표시", "GIF 디자인 정리" 섹션의 2단 구성(횡축 확대 개요 + 실제 비율 확대)을 대체.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| episode.gif, candidates.gif를 E를 따라가는 평면도 하나로 통합. 두 축의 축척이 같아(등축) 차체(L×W, ψ 회전), 차로 폭, 거리, 궤적이 모두 실제 비율. 횡축 확대는 하지 않음 | `viz.py:_animate`, `_layout` | team(요청: 비율, 한눈에) / AI-provisional: 등축 단일 패널로 해석 | 해당 없음 |
+| 화면 범위(E 뒤, 앞 거리)는 run 전체에서 한 번 정해 모든 프레임에 동일. E·O 차체와 그려지는 모든 궤적(추종 궤적, 후보)이 들어가는 범위에 여유 6 m를 더해 5 m 단위로 올림, 상한은 뒤 150 m, 앞 250 m. 기본 장면은 뒤 110 m, 앞 180 m | `viz.py:_view` | AI-provisional | 해당 없음 |
+| GIF 폭 1800 px(18 in, 100 dpi). 높이는 화면 범위에 따라 정해짐: 기본 장면 episode 1800×345, candidates 1800×381 px, 축척 약 5.9 px/m(차체 30×12 px, 차로 21 px) | `viz.py:ANIM_WIDTH`, `_layout` | AI-provisional | 해당 없음 |
+| 가로축 눈금은 E 기준 상대 거리(50 m 간격). 차선은 도로에 고정된 위치(도색 3 m, 간격 9 m)에 그려 화면이 E를 따라가면 뒤로 흘러감 | `viz.py:_ruler`, `_road` | AI-provisional: 표현 방식 | 해당 없음 |
+| 추종 궤적 위에 그 프레임 시각부터 1 s 간격의 계획 위치를 점으로 표시. 이전 궤적을 유지한 cycle에서는 유지된 궤적에서 현재 시각 이후의 위치 | `viz.py:_animate` (`mark`) | AI-provisional: 표현 방식 | 해당 없음 |
+| 헤더에 E·O의 속도 v 추가. 화면 밖에 있는 차량은 헤더에 거리와 차로를 글로 표기(예: "outside the view: S 400 m ahead in lane 2") | `viz.py:_header`, `_outside` | AI-provisional: 표현 방식 | 해당 없음 |
+| 아래에 타임라인 추가: run 전체에서 E·O가 cycle마다 추종한 후보를 막대로, 프레임 시각을 세로선으로 표시하고 이후 구간은 흐리게. Fallback은 회색 막대, deadline 초과로 이전 쌍을 유지한 cycle은 막대 위 눈금 | `viz.py:_timeline`, `_driven_labels` | AI-provisional: 표현 방식 | 해당 없음 |
+| 후보 끝점 라벨이 겹치면 위아래가 아니라 진행 방향으로 밀어 끝점과 같은 차로에 둠 | `viz.py:_chips` | AI-provisional: 표현 방식 | 해당 없음 |
+| S가 run 내내 정지해 있으면 범례의 "S predicted" 생략. 애니메이션 글자 크기를 키움(시각 14 pt, 본문 10.5 pt). 도로 색을 조금 어둡게, 차선을 흰색으로 변경(scene.png에도 적용) | `viz.py:render_candidates_gif`, 상단 상수 | AI-provisional: 표현 방식 | 해당 없음 |
+
+한계: 기본 장면은 약 290 m 구간을 등축으로 그리므로 도로가 얇은 띠로 보임(차로 약 21 px). O(초기 100 m 뒤)와 5 s 계획 끝점(최대 172 m 앞)을 한 화면에 넣으면서 실제 비율을 지키려면 피할 수 없음. 화면을 더 좁히거나 횡축을 확대하는 방식은 택하지 않음.
+
+## 시각화: GIF를 확대 평면도 + 전체 범위로 재구성, 타임라인 삭제 (2026-11-12)
+
+요청: 차량이 너무 작고 그림이 가로로 너무 김, 아래 타임라인은 필요 없음, 각 차량의 mode만 확실하게 표시할 것. 세 가지 시안(A 확대 1단, B 확대 + 전체 범위, C 차량별 2단) 중 B를 선택. 시뮬레이션·검사 결과와 무관한 표시 변경. 위 "GIF를 실제 축척 평면도 하나로 재구성" 섹션의 단일 평면도·타임라인을 대체.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| episode.gif, candidates.gif를 헤더 + 확대 평면도 + 전체 범위 평면도로 구성. 두 평면도 모두 E를 따라가고 등축(실제 축척). 타임라인은 삭제 | `viz.py:_animate`, `_layout` | team(B안 선택) | 해당 없음 |
+| 확대 평면도는 E 뒤 20 m ~ 앞 60 m로 고정. GIF 폭 1800 → 1280 px, 축척 5.9 → 약 14.9 px/m(차체 30×12 → 74×30 px). 기본 장면 크기 episode 1280×473, candidates 1280×507 px | `viz.py:CLOSE_BEHIND`, `CLOSE_AHEAD`, `ANIM_WIDTH` | team(B안 선택) / AI-provisional: 수치 | 해당 없음 |
+| 전체 범위는 이전 단일 평면도와 같은 규칙(E·O 차체와 그려지는 모든 궤적, 상한 뒤 150 m·앞 250 m)에 확대 구간을 항상 포함하도록 하한(뒤 20 m, 앞 60 m)을 추가. 확대 구간을 상자로 표시하고, 차량 이름은 차체 뒤에, 궤적은 가는 선으로만 그림(1 s 위치 표시·후보 라벨 없음) | `viz.py:_view`, `_animate` | AI-provisional | 해당 없음 |
+| mode 표시: 헤더에 차량별 배지(OAP는 차량 색 채움, FCP는 차량 색 테두리, Fallback은 빨강 #d03b3b에 ⚠ 표시)와 풀어 쓴 설명(mode 이름 → 추종 후보 이름), 속도. 확대 평면도에서는 E·O 차체 뒤에 같은 배지. 이전 쌍을 유지한 cycle은 유지된 후보를 표시 | `viz.py:_mode`, `_badge`, `_driving`, `_header`, `_mode_tags` | team(mode를 확실하게) / AI-provisional: 표현 방식 | 해당 없음 |
+| 헤더에 쓰는 이름: FCP "free cruise", OAP "obstacle-aware", Fallback "max braking in lane", 후보 L "left change", R "right change", K "keep lane", A "accelerate", C "constant speed", D "decelerate". cooperative_decision_making.tex 1·3절 표현을 풀어 쓴 표시용 문구 | `viz.py:MODE_NAMES`, `CANDIDATE_NAMES` | AI-provisional: 표시 문구 | 해당 없음 |
+| 확대 구간 밖의 O·S는 벗어난 쪽 가장자리, 그 차량의 횡위치에 거리 표지(예: "◀ O 90 m behind E"). 전체 범위 밖의 차량은 이전처럼 글로 표기하되 위치를 헤더에서 전체 범위 제목 줄로 옮김 | `viz.py:_edge_chips`, `_outside` | AI-provisional: 표현 방식 | 해당 없음 |
+| 후보 라벨은 확대 평면도에만 표시: 끝점이 화면 안이면 끝점, 화면 오른쪽으로 나가면 나가는 지점. 겹치면 진행 방향으로(가장자리에서는 안쪽으로) 밀고 가장자리 차량 표지와도 겹치지 않게 함. 화면에 들어오지 않는 후보는 라벨 없음 | `viz.py:_chips` | AI-provisional: 표현 방식 | 해당 없음 |
+| deadline 초과 cycle은 확대 평면도 제목 줄에 굵게 "deadline missed: 차량 → previous pair kept". 선 범례는 확대 평면도 아래 오른쪽, 가로축 이름("distance from E [m]")은 제목 줄로 옮김(시안에서는 범례가 제목 줄에 있어 deadline 문구와 겹쳤음) | `viz.py:_panel_title`, `_animate` | AI-provisional: 표현 방식 | 해당 없음 |
+| 선 굵기·1 s 위치 표시를 확대 축척에 맞게 키움(추종 1.5 → 2.0, 선택 1.8 → 2.4, 나머지 후보 2.8 → 3.4, 위치 표시 6.5 → 8 pt). 전체 범위에서는 0.55배 | `viz.py:render_gif`, `render_candidates_gif`, `STRIP_LINE` | AI-provisional | 해당 없음 |
+| 기존 테스트는 수정·삭제하지 않음. `_layout`의 `"road"` 상자는 전체 범위를 뜻하도록 이름을 유지하고 `"closeup"`을 추가. 타임라인에만 쓰이던 `_runs`는 테스트가 쓰고 있어 남겨 둠(현재 코드에서는 미사용) | `viz.py:_layout`, `_runs`, `tests/test_viz.py` | AI-provisional: 삭제 승인 전 유지 | 해당 없음 |
+
+한계: 확대 평면도에서는 5 s 궤적의 끝(최대 약 170 m 앞)과 20 m보다 뒤에 있는 O가 보이지 않으며, 전체 범위 평면도로 확인해야 함. 전체 범위의 차체는 약 20×8 px. 같은 차로에 겹쳐 있는 궤적(예: 1차로의 E와 O)은 이전과 같이 나중에 그린 선에 가려짐.
+
+## 시각화: 전체 범위에 후보 라벨 추가, `_runs` 삭제 (2026-11-12)
+
+요청: E·O의 후보 궤적 3개씩이 이전처럼 구분되어 보일 것, `_runs`는 타임라인 전용이 확실하면 삭제. 바로 위 섹션의 "전체 범위는 후보 라벨 없음"과 "`_runs`는 남겨 둠" 두 항목을 대체. 백업 커밋 0c84e1c 이후의 변경.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| candidates.gif의 전체 범위 평면도에도 후보 라벨을 표시. 규칙은 확대 평면도와 같음(끝점, 화면 오른쪽으로 나가면 나가는 지점, 겹치면 진행 방향으로 밀기). 띠의 차로 높이(약 15 px)에 맞춰 글자 7 pt, 간격 12 pt(이전 단일 평면도와 같은 값) | `viz.py:_chips`, `render_candidates_gif`, `STRIP_CHIP`, `STRIP_CHIP_PITCH` | team(요청) / AI-provisional: 크기 | 해당 없음 |
+| `_runs` 삭제. 사용처는 삭제된 `_timeline` 한 곳과 테스트 한 줄뿐이었음(642ce14 기준 확인). `test_timeline_labels_follow_kept_and_fallback_cycles`에서는 `_runs` import와 마지막 assert 한 줄만 삭제하고 `_driven_labels` 검사 두 줄과 테스트 이름은 그대로 둠 | `viz.py`, `tests/test_viz.py` | team(승인) | 해당 없음 |
+
+## 시각화: candidates.gif 후보 선 모양 정리 (2026-11-12)
+
+요청: candidates.gif의 후보 선이 어색해 보이므로 그 부분만 수정. 원인: 선택되지 않은 후보가 굵은 반투명 점선(3.4 pt, alpha 0.45)이어서 (1) 선택 후보 실선과 같은 경로에 겹치면 구슬처럼 보이고 (2) 점선끼리 겹치면 위상이 엇갈려 얼룩지며 (3) E·O가 같은 차로에 있으면 나중에 그린 O의 선이 E의 선을 덮었음. episode.gif, 라벨, 헤더, S 예측선, Fallback·유지 궤적 점선은 변경 없음.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 선택 후보는 굵은 실선(2.6 pt, 끝 둥글게), 선택되지 않은 feasible 후보는 그 아래에 가는 실선(1.8 pt). 이전의 "점선을 실선보다 굵게"(후보 궤적 GIF 섹션)를 대체 | `viz.py:render_candidates_gif` | team(요청) / AI-provisional: 표현 방식 | 해당 없음 |
+| 선택되지 않은 후보의 색은 반투명 대신 불투명한 연한 색(차량 색 60% + 도로 색 40%). 겹쳐도 진해지지 않음 | `viz.py:_tint`, `OTHER_TINT` | AI-provisional | 해당 없음 |
+| E·O의 선이 겹칠 때는 그 프레임에서 앞에 있는 차량의 선을 위에 그림. 각 차량의 선이 자기 차체에서부터 보이고, 뒤 차량의 선은 앞 차량 뒤쪽까지만 보임(1 s 위치 표시와 끝점 라벨은 그대로 보임) | `viz.py:render_candidates_gif`, `LAYER` | AI-provisional | 해당 없음 |
+
+참고: K 후보와 Fallback 참조는 차량이 차로 사이에 있을 때에도 차로 중심선 위에서 시작하는 것으로 그려짐. 저장된 궤적(steps.npz `candidates`, `planned`)을 그대로 그린 것이며 시각화에서 바꾸지 않음.

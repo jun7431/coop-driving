@@ -1,0 +1,224 @@
+[1mdiff --git a/.gitignore b/.gitignore[m
+[1mindex 24ef916..b968cbe 100644[m
+[1m--- a/.gitignore[m
+[1m+++ b/.gitignore[m
+[36m@@ -11,6 +11,7 @@[m [mdist/[m
+ [m
+ # Generated data and simulation outputs[m
+ outputs/[m
+[32m+[m[32mpapers/[m
+ data/[m
+ .mplconfig/[m
+ *.mp4[m
+[1mdiff --git a/notes/decisions_log.md b/notes/decisions_log.md[m
+[1mindex 437adc0..674d9b2 100644[m
+[1m--- a/notes/decisions_log.md[m
+[1m+++ b/notes/decisions_log.md[m
+[36m@@ -373,3 +373,30 @@[m
+ | E·O의 선이 겹칠 때는 그 프레임에서 앞에 있는 차량의 선을 위에 그림. 각 차량의 선이 자기 차체에서부터 보이고, 뒤 차량의 선은 앞 차량 뒤쪽까지만 보임(1 s 위치 표시와 끝점 라벨은 그대로 보임) | `viz.py:render_candidates_gif`, `LAYER` | AI-provisional | 해당 없음 |[m
+ [m
+ 참고: K 후보와 Fallback 참조는 차량이 차로 사이에 있을 때에도 차로 중심선 위에서 시작하는 것으로 그려짐. 저장된 궤적(steps.npz `candidates`, `planned`)을 그대로 그린 것이며 시각화에서 바꾸지 않음.[m
+[32m+[m
+[32m+[m[32m## v2 범위 결정: 동역학 차량 모델 + V2V 통신 지연 (2026-11-12)[m
+[32m+[m
+[32m+[m[32m배경: v1 발표 후 교수님이 V2V 통신 지연과 간헐적 끊김 시뮬레이션을 제안. 브랜치 `feat/v2`(분기 기준 `66de6e0`)에서 진행. 이 섹션은 범위 결정만 기록하며, 세부 설계는 아래 "미결정"에 남아 있음.[m
+[32m+[m
+[32m+[m[32m| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |[m
+[32m+[m[32m|---|---|---|---|[m
+[32m+[m[32m| 차량 모델을 동역학 bicycle(선형 타이어)로 바꾸고 조향 액추에이터 1차 지연과 rate limit을 추가(옵션 B). 현재 `docs/simulation.tex` 2절은 후축 기준 kinematic bicycle | `vehicle.py:step_vehicle` (예정) | team(B안 선택) | 미반영: `docs/simulation.tex` 2절 수정 필요(팀) |[m
+[32m+[m[32m| V2V 통신 지연을 v2 범위에 포함. 현재 `docs/cooperative_decision_making.tex` 1절 가정과 `docs/simulation.tex` 1절은 지연 0 | `cooperation.py`, `simulation.py` (예정) | team(요청) | 미반영: 두 문서의 지연 0 가정 수정 필요(팀) |[m
+[32m+[m[32m| 통신 끊김(패킷 손실)은 v2 범위에서 제외하고 나중에 다룸 | - | team(요청) | 해당 없음 |[m
+[32m+[m[32m| 지연은 고정 상수 세 개로 config에서 조정: V2V 통신 지연 `tau_V2V`, 조향각 지연 `tau_delta`, 가속 지연 `tau_a`. 세 값이 모두 0이면 v1과 같은 결과가 나와야 함. 지터 등 다른 지연 모델은 쓰지 않음. 키 이름은 요청 시 예시로 든 이름이며 확정 전 | `config.py` (예정) | team(요청) | 미반영 |[m
+[32m+[m
+[32m+[m[32m미결정(팀이 `docs/`에서 정하거나 옵션 선택 필요): "세 값이 0이면 v1과 같음"과 동역학 모델의 관계(타이어 동역학은 지연 0에서도 kinematic과 다름), `tau_delta`·`tau_a`의 의미(1차 지연 시정수인지 순수 시간지연인지), 조향 rate limit 유지 여부, `tau_V2V`를 `T_plan`의 배수로 제한할지, 지연 패킷을 받은 차량의 처리(시각 정렬 방식, 양 차량 결정 일관성), 시작 직후 첫 패킷이 오기 전 동작, 차량 모델 파라미터 값(질량, 관성, 코너링 강성), 컨트롤러 변경 여부.[m
+[32m+[m
+[32m+[m[32m## 제어기: 정지로 끝나는 경로의 미세 구간 제거 (2026-11-16)[m
+[32m+[m
+[32m+[m[32m배경: Fallback 경로처럼 정지로 끝나는 궤적은 정지 후의 점이 같은 위치에 반복되는데, 부동소수점 반올림으로 마지막 점이 1.4×10⁻¹⁴ m 뒤(−x)에 찍히는 경우가 있었음. 이 구간이 경로 P의 마지막 구간이 되면 `controller.tex` 2절의 "마지막 구간 방향으로 연장" 규칙에 따라 주시점이 후축 뒤에 놓임. 확인된 사례: `scene.D_O=60`, `scene.v0_O=40`, `scene.D_obs=120`, `controller.pp_time=0.4`에서 5.40 s에 E의 조향 명령이 −0.0002 → +0.0099 rad로 튐(최대 1.61 rad/s). `pp_time`과 무관한 결함이며 0.6에서도 같은 역방향 구간이 생김(횡오프셋이 0이라 영향이 없었을 뿐).[m
+[32m+[m
+[32m+[m[32m| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |[m
+[32m+[m[32m|---|---|---|---|[m
+[32m+[m[32m| 임계값보다 짧은 구간은 길이 0으로 보고 제거(A안). 검토한 다른 안: 연장 방향을 궤적 진행 방향으로 정함(B), 주시점이 후축 뒤에 오면 조향 0(C) | `control.py:Polyline` | team(A안 선택) | 미반영: `controller.tex` 2절 연장 규칙([TODO(team), provisional])에 임계값 언급 없음 |[m
+[32m+[m[32m| 임계값은 새 config 키 `controller.pp_min_segment`, 값 0.001 m. 음수는 거부 | `configs/v3.toml:[controller]`, `config.py:ControllerConfig` | team(임계값을 config에 둠, 예시 1 mm) / AI-provisional(키 이름, 값 확정) | 미반영: `controller.tex` 1절 파라미터 표에 없음 |[m
+[32m+[m[32m| 제거 기준은 "바로 앞 점과의 거리"가 아니라 "마지막으로 남긴 점과의 거리". 저속으로 조금씩 전진하는 경로(매 구간이 임계값보다 짧음)가 통째로 사라지지 않고 임계값 간격으로 합쳐짐 | `control.py:Polyline.__init__` | AI-provisional | 미반영 |[m
+[32m+[m[32m| 모든 점이 첫 점에서 임계값 이내이면 길이 0인 경로로 보고 기존 규칙대로 +x로 연장 | `control.py:Polyline.at` | team(`controller.tex` 2절 기존 규칙) | 반영됨(기존 문장) |[m
+[32m+[m[32m| `Polyline(points, min_segment=0.0)`: 인자를 생략하면 이전과 같이 반복된 점만 제거. `control()`은 config 값을 넘김 | `control.py:Polyline`, `control` | AI-provisional: 기존 호출 유지 | 해당 없음 |[m
+[32m+[m
+[32m+[m[32m확인: 기본 장면 9개(`outputs/01`–`09`의 설정) × `pp_time` 0.6·0.4를 수정 전후로 비교. 위 사례만 달라지고(조향 튐 없음, 2 s 이후 최대 0.03 rad/s) 나머지 17개는 상태·명령이 동일(01의 0.6은 수정 전 재실행에 deadline 초과가 한 번 있어 8×10⁻⁵ m 달랐으나, 수정 후 실행은 저장된 `outputs/01_Nominal`과 동일). 이 18개 실행에서 1 mm 이하 구간은 정지로 끝나는 경로의 끝부분에서만 나타남(118개 경로, 그 뒤에 더 긴 구간이 오는 경우 없음, 실제 전진 구간 중 가장 긴 것 0.96 mm).[m
+[1mdiff --git a/src/coop/config.py b/src/coop/config.py[m
+[1mindex df8ff52..e0ca0f2 100644[m
+[1m--- a/src/coop/config.py[m
+[1m+++ b/src/coop/config.py[m
+[36m@@ -176,6 +176,7 @@[m [mclass ControllerConfig:[m
+     pp_time: float[m
+     pp_min: float[m
+     pp_max: float[m
+[32m+[m[32m    pp_min_segment: float   # path points closer than this to the last kept point are dropped [m][m
+     speed_kp: float[m
+     position_kp: float[m
+     accel_scale: float[m
+[36m@@ -184,7 +185,8 @@[m [mclass ControllerConfig:[m
+ [m
+     def __post_init__(self):[m
+         _check_types("controller", self)[m
+[31m-        _nonnegative("controller", self, ("pp_base", "pp_time", "speed_kp", "position_kp"))[m
+[32m+[m[32m        _nonnegative("controller", self, ("pp_base", "pp_time", "pp_min_segment", "speed_kp",[m
+[32m+[m[32m                                          "position_kp"))[m
+         _positive("controller", self, ("pp_min", "pp_max", "accel_scale", "delta_max", "a_y_lim"))[m
+         _require(self.pp_min <= self.pp_max, "controller.pp_min must not exceed controller.pp_max")[m
+         _require(self.delta_max < math.pi / 2, "controller.delta_max must be below pi/2 rad")[m
+[1mdiff --git a/src/coop/configs/v3.toml b/src/coop/configs/v3.toml[m
+[1mindex 133a714..b2c7773 100644[m
+[1m--- a/src/coop/configs/v3.toml[m
+[1m+++ b/src/coop/configs/v3.toml[m
+[36m@@ -4,9 +4,9 @@[m
+ [m
+ [scene]                  # scenario.tex Sec. 2[m
+ v0_E = 30.0              # E initial speed; p_x=0, lane 2[m
+[31m-D_O = 100.0              # O starts at p_x=-D_O[m
+[32m+[m[32mD_O = 100.0              # O starts at p_x=-D_O default 100[m
+ v0_O = 35.0              # O initial speed, lane 1[m
+[31m-D_obs = 400.0            # S starts at p_x=D_obs, lane 2[m
+[32m+[m[32mD_obs = 85.0            # S starts at p_x=D_obs, lane 2 default 400[m
+ v_obs = 0.0              # S constant speed (stopped)[m
+ D_turn = 2000.0          # left-turn point of E; sets its preferred lane only[m
+ lane_E = 2[m
+[36m@@ -35,7 +35,7 @@[m [mp_O_range = 2.0          # PROVISIONAL: uniform offset on p_x of O[m
+ D_obs_range = 2.0        # PROVISIONAL: uniform offset on D_obs; S = sampled p_x^E + sampled D_obs[m
+ [m
+ [planner]                # fcp.tex, ocp_lane_change.tex, ocp_lane_keeping.tex[m
+[31m-N = 50[m
+[32m+[m[32mN = 50                   # default 50[m
+ h = 0.1                  # also the replanning period T_plan[m
+ v_x_max = 40.0           # FCP hard speed bound[m
+ v_x_steady = 30.0        # OAP cruising speed, LK speed bound[m
+[36m@@ -68,9 +68,10 @@[m [mconstraint_tol = 1e-6    # re-verification tolerance; value AI-provisional[m
+ [m
+ [controller]             # controller.tex Sec. 1 (provisional values)[m
+ pp_base = 4.0[m
+[31m-pp_time = 0.6[m
+[32m+[m[32mpp_time = 0.4[m
+ pp_min = 5.0[m
+ pp_max = 30.0[m
+[32m+[m[32mpp_min_segment = 0.001   # [m] shorter path segments are dropped (team: option A; value AI-provisional)[m
+ speed_kp = 1.5[m
+ position_kp = 0.5[m
+ accel_scale = 6.0[m
+[1mdiff --git a/src/coop/control.py b/src/coop/control.py[m
+[1mindex d0261bd..4760401 100644[m
+[1m--- a/src/coop/control.py[m
+[1m+++ b/src/coop/control.py[m
+[36m@@ -31,11 +31,25 @@[m [mclass Command:[m
+ [m
+ [m
+ class Polyline:[m
+[31m-    """The path P through the trajectory points, with arc-length lookup (Sec. 2)."""[m
+[32m+[m[32m    """The path P through the trajectory points, with arc-length lookup (Sec. 2).[m
+ [m
+[31m-    def __init__(self, points: np.ndarray):[m
+[32m+[m[32m    A point within ``min_segment`` of the last kept point is dropped. With the default[m
+[32m+[m[32m    0 only repeated points are dropped. A longer threshold also removes the rounding-noise[m
+[32m+[m[32m    segments of a trajectory that ends at rest: such a segment has no meaningful[m
+[32m+[m[32m    direction, yet as the last segment it would set the direction of the extension.[m
+[32m+[m[32m    """[m
+[32m+[m
+[32m+[m[32m    def __init__(self, points: np.ndarray, min_segment: float = 0.0):[m
+         points = np.asarray(points, dtype=float)[m
+[31m-        keep = np.r_[True, np.linalg.norm(np.diff(points, axis=0), axis=1) > 0.0][m
+[32m+[m[32m        steps = np.linalg.norm(np.diff(points, axis=0), axis=1)[m
+[32m+[m[32m        if np.all(steps > min_segment):[m
+[32m+[m[32m            keep = slice(None)[m
+[32m+[m[32m        else:[m
+[32m+[m[32m            keep = [0][m
+[32m+[m[32m            for index in range(1, len(points)):[m
+[32m+[m[32m                dx, dy = points[index] - points[keep[-1]][m
+[32m+[m[32m                if math.hypot(dx, dy) > min_segment:[m
+[32m+[m[32m                    keep.append(index)[m
+         self.points = points[keep][m
+         self.segments = np.diff(self.points, axis=0)[m
+         self.lengths = np.linalg.norm(self.segments, axis=1)[m
+[36m@@ -107,7 +121,8 @@[m [mdef longitudinal_reference(selected: TimedTrajectory, t: float) -> tuple[float,[m
+ def control(state: VehicleState, t: float, selected: TimedTrajectory, config: ControllerConfig,[m
+             vehicle: VehicleConfig) -> Command:[m
+     T = selected.trajectory[m
+[31m-    delta = pure_pursuit(state, Polyline(np.column_stack((T.p_x, T.p_y))), config, vehicle)[m
+[32m+[m[32m    path = Polyline(np.column_stack((T.p_x, T.p_y)), config.pp_min_segment)[m
+[32m+[m[32m    delta = pure_pursuit(state, path, config, vehicle)[m
+     p_ref, v_ref, a_ref = longitudinal_reference(selected, t)[m
+     # Sec. 3: both errors along x; v_x is the measured centre velocity.[m
+     a = a_ref + config.speed_kp * (v_ref - state.v_x) + config.position_kp * (p_ref - state.p_x)[m
+[1mdiff --git a/tests/test_config.py b/tests/test_config.py[m
+[1mindex 41bdfed..87db763 100644[m
+[1m--- a/tests/test_config.py[m
+[1m+++ b/tests/test_config.py[m
+[36m@@ -41,6 +41,7 @@[m [mdef test_defaults_match_docs():[m
+     "controller.curv_scale=0.25",   # removed with the curvature-input model[m
+     "controller.delta_max=1.6",     # tan(delta) must stay finite[m
+     "controller.delta_max=0",[m
+[32m+[m[32m    "controller.pp_min_segment=-0.001",[m
+     "vehicle.wheelbase=0",[m
+     "vehicle.l_r=-0.1",[m
+ ])[m
+[1mdiff --git a/tests/test_control.py b/tests/test_control.py[m
+[1mindex 781ef84..f0c105c 100644[m
+[1m--- a/tests/test_control.py[m
+[1m+++ b/tests/test_control.py[m
+[36m@@ -141,6 +141,58 @@[m [mdef test_path_extension_beyond_the_end(config):[m
+     assert pure_pursuit(VehicleState(3.0, 0.0, 0.0, 0.0), point, config.controller, config.vehicle) > 0.0[m
+ [m
+ [m
+[32m+[m[32mNOISE = 1e-14       # size of the reversed last segment seen in a Fallback path that ends at rest[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_rounding_noise_at_rest_does_not_set_the_extension_direction(config):[m
+[32m+[m[32m    """A trajectory that ends at rest repeats its last point up to rounding noise. That[m
+[32m+[m[32m    noise must not become the last segment of P, which sets the extension (Sec. 2)."""[m
+[32m+[m[32m    ctrl, veh = config.controller, config.vehicle[m
+[32m+[m[32m    assert NOISE < ctrl.pp_min_segment[m
+[32m+[m[32m    moving = np.column_stack((np.linspace(0.0, 2.0, 11), np.zeros(11)))       # +x, ends at (2, 0)[m
+[32m+[m[32m    at_rest = np.array([[2.0, 0.0]] * 4 + [[2.0 - NOISE, 0.0]])               # last step points to -x[m
+[32m+[m[32m    clean = Polyline(moving, ctrl.pp_min_segment)[m
+[32m+[m[32m    noisy = Polyline(np.vstack((moving, at_rest)), ctrl.pp_min_segment)[m
+[32m+[m[32m    np.testing.assert_allclose(noisy.at(noisy.arc[-1] + 4.0), [6.0, 0.0])     # extended along +x[m
+[32m+[m[32m    # Rear axle at (1, 0.03): the lookahead point lies beyond the path end, ahead of the vehicle.[m
+[32m+[m[32m    state = VehicleState(1.0 + veh.l_r, 0.03, 0.0, 1.0)[m
+[32m+[m[32m    assert lookahead(state.v, ctrl) > clean.arc[-1][m
+[32m+[m[32m    assert pure_pursuit(state, noisy, ctrl, veh) == pytest.approx(pure_pursuit(state, clean, ctrl, veh))[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_control_ignores_rounding_noise_at_the_end_of_a_stopping_trajectory(config):[m
+[32m+[m[32m    ctrl, veh, P = config.controller, config.vehicle, config.planner[m
+[32m+[m[32m    T = fallback_trajectory(0.0, 3.0, 0.0, P)                # at rest well before the horizon[m
+[32m+[m[32m    assert T.v_x[-1] == 0.0 and T.p_x[-1] == T.p_x[-2][m
+[32m+[m[32m    p_x = T.p_x.copy()[m
+[32m+[m[32m    p_x[-1] -= NOISE[m
+[32m+[m[32m    noisy = replace(T, p_x=p_x)[m
+[32m+[m[32m    state = VehicleState(float(T.p_x[-1]) - 1.0, 0.03, 0.0, 1.0)[m
+[32m+[m[32m    t = 0.5 * P.N * P.h[m
+[32m+[m[32m    expected = control(state, t, TimedTrajectory(0.0, T), ctrl, veh).delta[m
+[32m+[m[32m    assert control(state, t, TimedTrajectory(0.0, noisy), ctrl, veh).delta == pytest.approx(expected)[m
+[32m+[m[32m    assert expected < 0.0                                    # steers back toward the path[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_path_within_the_threshold_is_a_path_of_zero_length(config):[m
+[32m+[m[32m    """Sec. 2: a path of zero length (vehicle at rest) is extended along +x."""[m
+[32m+[m[32m    eps = config.controller.pp_min_segment[m
+[32m+[m[32m    point = Polyline(np.array([[3.0, 1.0], [3.0 - NOISE, 1.0], [3.0 - 0.5 * eps, 1.0]]), eps)[m
+[32m+[m[32m    assert len(point.points) == 1[m
+[32m+[m[32m    np.testing.assert_allclose(point.at(4.0), [7.0, 1.0])[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_short_steps_are_merged_and_not_lost(config):[m
+[32m+[m[32m    """Points are dropped by their distance from the last kept point, so a slowly[m
+[32m+[m[32m    advancing path keeps its length up to the threshold and its direction."""[m
+[32m+[m[32m    eps = config.controller.pp_min_segment[m
+[32m+[m[32m    x = 0.4 * eps * np.arange(26)                            # every step is shorter than eps[m
+[32m+[m[32m    path = Polyline(np.column_stack((x, np.zeros(26))), eps)[m
+[32m+[m[32m    assert np.all(path.lengths > eps)[m
+[32m+[m[32m    assert path.arc[-1] == pytest.approx(x[-1], abs=eps)[m
+[32m+[m[32m    np.testing.assert_allclose(path.at(path.arc[-1] + 1.0), [path.points[-1][0] + 1.0, 0.0])[m
+[32m+[m
+[32m+[m
+ def test_longitudinal_reference_is_piecewise_constant_acceleration():[m
+     N, h = 3, 0.1[m
+     a = np.array([1.0, -2.0, 0.5])[m

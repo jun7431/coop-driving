@@ -4,9 +4,9 @@
 
 [scene]                  # scenario.tex Sec. 2
 v0_E = 30.0              # E initial speed; p_x=0, lane 2
-D_O = 100.0              # O starts at p_x=-D_O
+D_O = 100.0              # O starts at p_x=-D_O default 100
 v0_O = 35.0              # O initial speed, lane 1
-D_obs = 400.0            # S starts at p_x=D_obs, lane 2
+D_obs = 400.0            # S starts at p_x=D_obs, lane 2 default 400
 v_obs = 0.0              # S constant speed (stopped)
 D_turn = 2000.0          # left-turn point of E; sets its preferred lane only
 lane_E = 2
@@ -35,7 +35,7 @@ p_O_range = 2.0          # PROVISIONAL: uniform offset on p_x of O
 D_obs_range = 2.0        # PROVISIONAL: uniform offset on D_obs; S = sampled p_x^E + sampled D_obs
 
 [planner]                # fcp.tex, ocp_lane_change.tex, ocp_lane_keeping.tex
-N = 50
+N = 50                   # default 50
 h = 0.1                  # also the replanning period T_plan
 v_x_max = 40.0           # FCP hard speed bound
 v_x_steady = 30.0        # OAP cruising speed, LK speed bound
@@ -68,9 +68,10 @@ constraint_tol = 1e-6    # re-verification tolerance; value AI-provisional
 
 [controller]             # controller.tex Sec. 1 (provisional values)
 pp_base = 4.0
-pp_time = 0.6
+pp_time = 0.4
 pp_min = 5.0
 pp_max = 30.0
+pp_min_segment = 0.001   # [m] shorter path segments are dropped (team: option A; value AI-provisional)
 speed_kp = 1.5
 position_kp = 0.5
 accel_scale = 6.0

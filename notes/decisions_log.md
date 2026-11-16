@@ -373,3 +373,30 @@
 | E·O의 선이 겹칠 때는 그 프레임에서 앞에 있는 차량의 선을 위에 그림. 각 차량의 선이 자기 차체에서부터 보이고, 뒤 차량의 선은 앞 차량 뒤쪽까지만 보임(1 s 위치 표시와 끝점 라벨은 그대로 보임) | `viz.py:render_candidates_gif`, `LAYER` | AI-provisional | 해당 없음 |
 
 참고: K 후보와 Fallback 참조는 차량이 차로 사이에 있을 때에도 차로 중심선 위에서 시작하는 것으로 그려짐. 저장된 궤적(steps.npz `candidates`, `planned`)을 그대로 그린 것이며 시각화에서 바꾸지 않음.
+
+## v2 범위 결정: 동역학 차량 모델 + V2V 통신 지연 (2026-11-12)
+
+배경: v1 발표 후 교수님이 V2V 통신 지연과 간헐적 끊김 시뮬레이션을 제안. 브랜치 `feat/v2`(분기 기준 `66de6e0`)에서 진행. 이 섹션은 범위 결정만 기록하며, 세부 설계는 아래 "미결정"에 남아 있음.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 차량 모델을 동역학 bicycle(선형 타이어)로 바꾸고 조향 액추에이터 1차 지연과 rate limit을 추가(옵션 B). 현재 `docs/simulation.tex` 2절은 후축 기준 kinematic bicycle | `vehicle.py:step_vehicle` (예정) | team(B안 선택) | 미반영: `docs/simulation.tex` 2절 수정 필요(팀) |
+| V2V 통신 지연을 v2 범위에 포함. 현재 `docs/cooperative_decision_making.tex` 1절 가정과 `docs/simulation.tex` 1절은 지연 0 | `cooperation.py`, `simulation.py` (예정) | team(요청) | 미반영: 두 문서의 지연 0 가정 수정 필요(팀) |
+| 통신 끊김(패킷 손실)은 v2 범위에서 제외하고 나중에 다룸 | - | team(요청) | 해당 없음 |
+| 지연은 고정 상수 세 개로 config에서 조정: V2V 통신 지연 `tau_V2V`, 조향각 지연 `tau_delta`, 가속 지연 `tau_a`. 세 값이 모두 0이면 v1과 같은 결과가 나와야 함. 지터 등 다른 지연 모델은 쓰지 않음. 키 이름은 요청 시 예시로 든 이름이며 확정 전 | `config.py` (예정) | team(요청) | 미반영 |
+
+미결정(팀이 `docs/`에서 정하거나 옵션 선택 필요): "세 값이 0이면 v1과 같음"과 동역학 모델의 관계(타이어 동역학은 지연 0에서도 kinematic과 다름), `tau_delta`·`tau_a`의 의미(1차 지연 시정수인지 순수 시간지연인지), 조향 rate limit 유지 여부, `tau_V2V`를 `T_plan`의 배수로 제한할지, 지연 패킷을 받은 차량의 처리(시각 정렬 방식, 양 차량 결정 일관성), 시작 직후 첫 패킷이 오기 전 동작, 차량 모델 파라미터 값(질량, 관성, 코너링 강성), 컨트롤러 변경 여부.
+
+## 제어기: 정지로 끝나는 경로의 미세 구간 제거 (2026-11-16)
+
+배경: Fallback 경로처럼 정지로 끝나는 궤적은 정지 후의 점이 같은 위치에 반복되는데, 부동소수점 반올림으로 마지막 점이 1.4×10⁻¹⁴ m 뒤(−x)에 찍히는 경우가 있었음. 이 구간이 경로 P의 마지막 구간이 되면 `controller.tex` 2절의 "마지막 구간 방향으로 연장" 규칙에 따라 주시점이 후축 뒤에 놓임. 확인된 사례: `scene.D_O=60`, `scene.v0_O=40`, `scene.D_obs=120`, `controller.pp_time=0.4`에서 5.40 s에 E의 조향 명령이 −0.0002 → +0.0099 rad로 튐(최대 1.61 rad/s). `pp_time`과 무관한 결함이며 0.6에서도 같은 역방향 구간이 생김(횡오프셋이 0이라 영향이 없었을 뿐).
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 임계값보다 짧은 구간은 길이 0으로 보고 제거(A안). 검토한 다른 안: 연장 방향을 궤적 진행 방향으로 정함(B), 주시점이 후축 뒤에 오면 조향 0(C) | `control.py:Polyline` | team(A안 선택) | 미반영: `controller.tex` 2절 연장 규칙([TODO(team), provisional])에 임계값 언급 없음 |
+| 임계값은 새 config 키 `controller.pp_min_segment`, 값 0.001 m. 음수는 거부 | `configs/v3.toml:[controller]`, `config.py:ControllerConfig` | team(임계값을 config에 둠, 예시 1 mm) / AI-provisional(키 이름, 값 확정) | 미반영: `controller.tex` 1절 파라미터 표에 없음 |
+| 제거 기준은 "바로 앞 점과의 거리"가 아니라 "마지막으로 남긴 점과의 거리". 저속으로 조금씩 전진하는 경로(매 구간이 임계값보다 짧음)가 통째로 사라지지 않고 임계값 간격으로 합쳐짐 | `control.py:Polyline.__init__` | AI-provisional | 미반영 |
+| 모든 점이 첫 점에서 임계값 이내이면 길이 0인 경로로 보고 기존 규칙대로 +x로 연장 | `control.py:Polyline.at` | team(`controller.tex` 2절 기존 규칙) | 반영됨(기존 문장) |
+| `Polyline(points, min_segment=0.0)`: 인자를 생략하면 이전과 같이 반복된 점만 제거. `control()`은 config 값을 넘김 | `control.py:Polyline`, `control` | AI-provisional: 기존 호출 유지 | 해당 없음 |
+
+확인: 기본 장면 9개(`outputs/01`–`09`의 설정) × `pp_time` 0.6·0.4를 수정 전후로 비교. 위 사례만 달라지고(조향 튐 없음, 2 s 이후 최대 0.03 rad/s) 나머지 17개는 상태·명령이 동일(01의 0.6은 수정 전 재실행에 deadline 초과가 한 번 있어 8×10⁻⁵ m 달랐으나, 수정 후 실행은 저장된 `outputs/01_Nominal`과 동일). 이 18개 실행에서 1 mm 이하 구간은 정지로 끝나는 경로의 끝부분에서만 나타남(118개 경로, 그 뒤에 더 긴 구간이 오는 경우 없음, 실제 전진 구간 중 가장 긴 것 0.96 mm).

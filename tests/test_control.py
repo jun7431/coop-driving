@@ -141,6 +141,58 @@ def test_path_extension_beyond_the_end(config):
     assert pure_pursuit(VehicleState(3.0, 0.0, 0.0, 0.0), point, config.controller, config.vehicle) > 0.0
 
 
+NOISE = 1e-14       # size of the reversed last segment seen in a Fallback path that ends at rest
+
+
+def test_rounding_noise_at_rest_does_not_set_the_extension_direction(config):
+    """A trajectory that ends at rest repeats its last point up to rounding noise. That
+    noise must not become the last segment of P, which sets the extension (Sec. 2)."""
+    ctrl, veh = config.controller, config.vehicle
+    assert NOISE < ctrl.pp_min_segment
+    moving = np.column_stack((np.linspace(0.0, 2.0, 11), np.zeros(11)))       # +x, ends at (2, 0)
+    at_rest = np.array([[2.0, 0.0]] * 4 + [[2.0 - NOISE, 0.0]])               # last step points to -x
+    clean = Polyline(moving, ctrl.pp_min_segment)
+    noisy = Polyline(np.vstack((moving, at_rest)), ctrl.pp_min_segment)
+    np.testing.assert_allclose(noisy.at(noisy.arc[-1] + 4.0), [6.0, 0.0])     # extended along +x
+    # Rear axle at (1, 0.03): the lookahead point lies beyond the path end, ahead of the vehicle.
+    state = VehicleState(1.0 + veh.l_r, 0.03, 0.0, 1.0)
+    assert lookahead(state.v, ctrl) > clean.arc[-1]
+    assert pure_pursuit(state, noisy, ctrl, veh) == pytest.approx(pure_pursuit(state, clean, ctrl, veh))
+
+
+def test_control_ignores_rounding_noise_at_the_end_of_a_stopping_trajectory(config):
+    ctrl, veh, P = config.controller, config.vehicle, config.planner
+    T = fallback_trajectory(0.0, 3.0, 0.0, P)                # at rest well before the horizon
+    assert T.v_x[-1] == 0.0 and T.p_x[-1] == T.p_x[-2]
+    p_x = T.p_x.copy()
+    p_x[-1] -= NOISE
+    noisy = replace(T, p_x=p_x)
+    state = VehicleState(float(T.p_x[-1]) - 1.0, 0.03, 0.0, 1.0)
+    t = 0.5 * P.N * P.h
+    expected = control(state, t, TimedTrajectory(0.0, T), ctrl, veh).delta
+    assert control(state, t, TimedTrajectory(0.0, noisy), ctrl, veh).delta == pytest.approx(expected)
+    assert expected < 0.0                                    # steers back toward the path
+
+
+def test_path_within_the_threshold_is_a_path_of_zero_length(config):
+    """Sec. 2: a path of zero length (vehicle at rest) is extended along +x."""
+    eps = config.controller.pp_min_segment
+    point = Polyline(np.array([[3.0, 1.0], [3.0 - NOISE, 1.0], [3.0 - 0.5 * eps, 1.0]]), eps)
+    assert len(point.points) == 1
+    np.testing.assert_allclose(point.at(4.0), [7.0, 1.0])
+
+
+def test_short_steps_are_merged_and_not_lost(config):
+    """Points are dropped by their distance from the last kept point, so a slowly
+    advancing path keeps its length up to the threshold and its direction."""
+    eps = config.controller.pp_min_segment
+    x = 0.4 * eps * np.arange(26)                            # every step is shorter than eps
+    path = Polyline(np.column_stack((x, np.zeros(26))), eps)
+    assert np.all(path.lengths > eps)
+    assert path.arc[-1] == pytest.approx(x[-1], abs=eps)
+    np.testing.assert_allclose(path.at(path.arc[-1] + 1.0), [path.points[-1][0] + 1.0, 0.0])
+
+
 def test_longitudinal_reference_is_piecewise_constant_acceleration():
     N, h = 3, 0.1
     a = np.array([1.0, -2.0, 0.5])

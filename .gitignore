@@ -11,6 +11,7 @@ dist/
 
 # Generated data and simulation outputs
 outputs/
+papers/
 data/
 .mplconfig/
 *.mp4

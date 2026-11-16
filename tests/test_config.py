@@ -41,6 +41,7 @@ def test_defaults_match_docs():
     "controller.curv_scale=0.25",   # removed with the curvature-input model
     "controller.delta_max=1.6",     # tan(delta) must stay finite
     "controller.delta_max=0",
+    "controller.pp_min_segment=-0.001",
     "vehicle.wheelbase=0",
     "vehicle.l_r=-0.1",
 ])

@@ -31,11 +31,25 @@ class Command:
 
 
 class Polyline:
-    """The path P through the trajectory points, with arc-length lookup (Sec. 2)."""
+    """The path P through the trajectory points, with arc-length lookup (Sec. 2).
 
-    def __init__(self, points: np.ndarray):
+    A point within ``min_segment`` of the last kept point is dropped. With the default
+    0 only repeated points are dropped. A longer threshold also removes the rounding-noise
+    segments of a trajectory that ends at rest: such a segment has no meaningful
+    direction, yet as the last segment it would set the direction of the extension.
+    """
+
+    def __init__(self, points: np.ndarray, min_segment: float = 0.0):
         points = np.asarray(points, dtype=float)
-        keep = np.r_[True, np.linalg.norm(np.diff(points, axis=0), axis=1) > 0.0]
+        steps = np.linalg.norm(np.diff(points, axis=0), axis=1)
+        if np.all(steps > min_segment):
+            keep = slice(None)
+        else:
+            keep = [0]
+            for index in range(1, len(points)):
+                dx, dy = points[index] - points[keep[-1]]
+                if math.hypot(dx, dy) > min_segment:
+                    keep.append(index)
         self.points = points[keep]
         self.segments = np.diff(self.points, axis=0)
         self.lengths = np.linalg.norm(self.segments, axis=1)
@@ -107,7 +121,8 @@ def longitudinal_reference(selected: TimedTrajectory, t: float) -> tuple[float, 
 def control(state: VehicleState, t: float, selected: TimedTrajectory, config: ControllerConfig,
             vehicle: VehicleConfig) -> Command:
     T = selected.trajectory
-    delta = pure_pursuit(state, Polyline(np.column_stack((T.p_x, T.p_y))), config, vehicle)
+    path = Polyline(np.column_stack((T.p_x, T.p_y)), config.pp_min_segment)
+    delta = pure_pursuit(state, path, config, vehicle)
     p_ref, v_ref, a_ref = longitudinal_reference(selected, t)
     # Sec. 3: both errors along x; v_x is the measured centre velocity.
     a = a_ref + config.speed_kp * (v_ref - state.v_x) + config.position_kp * (p_ref - state.p_x)

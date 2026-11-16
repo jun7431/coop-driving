@@ -176,6 +176,7 @@ class ControllerConfig:
     pp_time: float
     pp_min: float
     pp_max: float
+    pp_min_segment: float   # path points closer than this to the last kept point are dropped [m]
     speed_kp: float
     position_kp: float
     accel_scale: float
@@ -184,7 +185,8 @@ class ControllerConfig:
 
     def __post_init__(self):
         _check_types("controller", self)
-        _nonnegative("controller", self, ("pp_base", "pp_time", "speed_kp", "position_kp"))
+        _nonnegative("controller", self, ("pp_base", "pp_time", "pp_min_segment", "speed_kp",
+                                          "position_kp"))
         _positive("controller", self, ("pp_min", "pp_max", "accel_scale", "delta_max", "a_y_lim"))
         _require(self.pp_min <= self.pp_max, "controller.pp_min must not exceed controller.pp_max")
         _require(self.delta_max < math.pi / 2, "controller.delta_max must be below pi/2 rad")

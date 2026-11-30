@@ -253,3 +253,74 @@ def test_tint_mixes_a_colour_with_its_ground():
     assert 0.0 < OTHER_TINT < 1.0 and len(shade) == 3
     for mixed, c, g in zip(shade, color, ground):
         assert min(c, g) <= mixed <= max(c, g)
+
+
+EXTRA_OBSTACLES = "scene.extra_obstacles=[{lane=3,D=60.0,v=20.0},{lane=1,D=-150.0,v=25.0}]"
+
+
+def _steps_with_extras(scene):
+    """One state of E, O, S and two extra obstacles: S1 in lane 3 near E, S2 in lane 1 far behind."""
+    return {"E": np.array([[50.0, 0.0, 0.0, 30.0]]), "O": np.array([[40.0, scene.W_lane, 0.0, 35.0]]),
+            "S": np.array([[90.0, 0.0, 0.0]]),
+            "S_extra": np.array([[[100.0, -scene.W_lane, 20.0], [-150.0, scene.W_lane, 25.0]]])}
+
+
+def test_extra_obstacles_are_drawn_as_bodies_of_the_size_of_S():
+    """simulation.tex Sec. 2: every obstacle body is the L_S x W_S rectangle with psi = 0; the
+    extra obstacles are drawn after E, O and S and named S1, S2, ..."""
+    from coop.scene import Dimensions, body_corners, obstacle_names
+    from coop.viz import _bodies
+
+    scene = load_config().scene
+    steps = _steps_with_extras(scene)
+    sizes = {f"{key}_{name}": getattr(scene, f"{key}_{name}") for name in "EOS" for key in ("L", "W")}
+    n_extra = steps["S_extra"].shape[1]
+    fig, ax = plt.subplots()
+    try:
+        _bodies(ax, steps, sizes, 0)
+        drawn = [patch.get_xy()[:4] for patch in ax.patches]
+        names = [text.get_text() for text in ax.texts]
+    finally:
+        plt.close(fig)
+    assert len(drawn) == 3 + n_extra
+    assert names == ["E", "O", *obstacle_names(n_extra)]
+    for corners, (p_x, p_y, _) in zip(drawn[3:], steps["S_extra"][0]):
+        expected = body_corners(p_x, p_y, 0.0, Dimensions(scene.L_S, scene.W_S))
+        np.testing.assert_allclose(corners, expected, atol=1e-12)
+
+
+def test_extra_obstacles_outside_a_view_are_named_like_S():
+    """An extra obstacle outside a view is named in the note of the whole range and at the edge
+    of the close-up, with its distance from E; one inside the view is not."""
+    from coop.viz import _edge_chips, _outside
+
+    scene = load_config().scene
+    sizes = {"W_lane": scene.W_lane, "L_O": scene.L_O, "L_S": scene.L_S}
+    steps = _steps_with_extras(scene)
+    x0, x1 = 30.0, 110.0
+    assert _outside(steps, sizes, 0, x0, x1) == ["S2 200 m behind in lane 1"]
+    fig, ax = plt.subplots()
+    try:
+        ax.set_xlim(x0, x1)
+        ax.set_ylim(-2 * scene.W_lane, 2 * scene.W_lane)
+        _edge_chips(ax, steps, sizes, 0, x0, x1)
+        chips = {chip.get_text().strip("\N{BLACK LEFT-POINTING TRIANGLE}\N{BLACK RIGHT-POINTING TRIANGLE} "):
+                 chip.xy for chip in ax.texts}
+    finally:
+        plt.close(fig)
+    assert chips == {"S2 200 m behind E": (x0, scene.W_lane)}
+
+
+def test_every_figure_is_written_for_a_run_with_extra_obstacles(tmp_path):
+    """A run with extra obstacles saves their states, and every figure and animation is drawn from it."""
+    from coop.simulation import run_simulation, save_outputs
+    from coop.viz import load, render_all
+
+    config = load_config(["scene.T_sim=0.3", EXTRA_OBSTACLES])
+    save_outputs(run_simulation(config), tmp_path)
+    render_all(tmp_path, gif=True)
+    steps, _, _ = load(tmp_path)
+    assert steps["S_extra"].shape[1] == len(config.scene.extra_obstacles)
+    for name in ("scene.png", "states.png", "decisions.png", "compute_time.png", "episode.gif",
+                 "candidates.gif"):
+        assert (tmp_path / name).stat().st_size > 0

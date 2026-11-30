@@ -16,7 +16,7 @@ E, with the mode badge behind E and O; a vehicle beyond it is named at the edge 
 beyond, with its distance from E. The whole range is the same in every frame and holds the
 close-up, E, O and every trajectory drawn in the run; it marks the close-up with a box and
 names a vehicle outside it in its title line. scene.png exaggerates the lateral axis and
-shows positions only.
+shows positions only. Every extra obstacle (S1, S2, ...) is drawn and named like S.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .scene import Dimensions, body_corners
+from .scene import Dimensions, body_corners, contact_pairs, obstacle_names
 
 # Validated categorical slots 1-2 (dataviz reference palette); S is a neutral obstacle.
 COLORS = {"E": "#2a78d6", "O": "#eb6834", "S": "#52514e"}
@@ -145,12 +145,28 @@ def _body(ax, x, y, psi, length, width, color, label=None, size=SIZE_TAG, beside
                 weight="bold", zorder=5, clip_on=True)
 
 
+def _obstacle_states(steps):
+    """States (p_x, p_y, v_x) of S and every extra obstacle: (n_states, 1 + n_extra, 3).
+    Steps saved before the extra obstacles have no "S_extra" and hold S only."""
+    S = steps["S"][:, None]
+    return np.concatenate((S, steps["S_extra"]), axis=1) if "S_extra" in steps else S
+
+
+def _obstacles(steps, i):
+    """(name, p_x, p_y, v_x) of S and of every extra obstacle (S1, S2, ...) at simulation step i."""
+    states = _obstacle_states(steps)[i]
+    for name, state in zip(obstacle_names(len(states) - 1), states):
+        yield (name, *state)
+
+
 def _bodies(ax, steps, scene, i, size=SIZE_TAG, beside=False):
-    """Bodies of E, O and S at simulation step i (psi = 0 for S), named as in _body."""
-    for name in ("E", "O", "S"):
-        p_x, p_y = steps[name][i, :2]
-        psi = 0.0 if name == "S" else steps[name][i, 2]
+    """Bodies of E, O, S and the extra obstacles at simulation step i (psi = 0 and the size of
+    S for every obstacle), named as in _body."""
+    for name in ("E", "O"):
+        p_x, p_y, psi = steps[name][i, :3]
         _body(ax, p_x, p_y, psi, scene[f"L_{name}"], scene[f"W_{name}"], COLORS[name], name, size, beside)
+    for name, p_x, p_y, _ in _obstacles(steps, i):
+        _body(ax, p_x, p_y, 0.0, scene["L_S"], scene["W_S"], COLORS["S"], name, size, beside)
 
 
 def _point(ax, x, y, color, label):
@@ -173,15 +189,15 @@ def render_scene(out: Path):
 
     with _style():
         fig, ax = plt.subplots(figsize=(11, 3.2))
-        x_all = np.r_[steps["E"][:, 0], steps["O"][:, 0], steps["S"][:, 0]]
+        x_all = np.r_[steps["E"][:, 0], steps["O"][:, 0], _obstacle_states(steps)[..., 0].ravel()]
         _road(ax, scene, x_all.min() - 20, x_all.max() + 20)
         for name in ("E", "O"):
             path = steps[name]
             ax.plot(path[:, 0], path[:, 1], color=COLORS[name], zorder=3)
             for state, when in ((path[0], "start"), (path[-1], "end")):
                 _point(ax, state[0], state[1], COLORS[name], f"{name} {when}")
-        S = steps["S"]
-        _point(ax, S[-1, 0], S[-1, 1], COLORS["S"], "S")
+        for name, x, y, _ in _obstacles(steps, -1):
+            _point(ax, x, y, COLORS["S"], name)
         stride = round(1.0 / scene["dt_sim"])
         for name in ("E", "O"):
             for x, y in steps[name][::stride * 5, :2]:
@@ -223,8 +239,9 @@ def render_states(out: Path):
                 ax.annotate(name, (x_end, y_end), xytext=(4, 0), textcoords="offset points",
                             color=INK, fontsize=8, va="center")
             ax.set_ylabel(ylabel)
-        events = [(name, np.flatnonzero(steps["contact"][:, j])) for j, name in
-                  enumerate(("contact E-O", "contact E-S", "contact O-S"))]
+        n_extra = _obstacle_states(steps).shape[1] - 1
+        events = [("contact " + "-".join(pair), np.flatnonzero(steps["contact"][:, j]))
+                  for j, pair in enumerate(contact_pairs(n_extra))]
         for name, hits in events:
             if hits.size:
                 for ax in axes:
@@ -424,12 +441,14 @@ def _ruler(ax, x_E, behind, ahead, step):
 
 
 def _beyond(steps, scene, i, x0, x1):
-    """(name, p_x, p_y) of O and S where the body is outside the window [x0, x1]."""
-    for name in ("O", "S"):
-        x, y = steps[name][i, :2]
-        half = scene[f"L_{name}"] / 2
+    """(name, p_x, p_y, colour) of O, S and the extra obstacles where the body is outside the
+    window [x0, x1]."""
+    others = [("O", *steps["O"][i, :2], scene["L_O"], COLORS["O"])]
+    others += [(name, x, y, scene["L_S"], COLORS["S"]) for name, x, y, _ in _obstacles(steps, i)]
+    for name, x, y, length, color in others:
+        half = length / 2
         if x + half < x0 or x1 < x - half:
-            yield name, x, y
+            yield name, x, y, color
 
 
 def _outside(steps, scene, i, x0, x1):
@@ -437,7 +456,7 @@ def _outside(steps, scene, i, x0, x1):
     and its lane, e.g. "S 340 m ahead in lane 2"."""
     x_E = steps["E"][i, 0]
     notes = []
-    for name, x, y in _beyond(steps, scene, i, x0, x1):
+    for name, x, y, _ in _beyond(steps, scene, i, x0, x1):
         side = "ahead" if x > x_E else "behind"
         lane = 2 - round(y / scene["W_lane"])       # lane centres are (2 - n) W_lane (scenario.tex Sec. 1)
         notes.append(f"{name} {abs(x - x_E):.0f} m {side} in lane {lane}")
@@ -445,13 +464,13 @@ def _outside(steps, scene, i, x0, x1):
 
 
 def _edge_chips(ax, steps, scene, i, x0, x1):
-    """Names O and S at the edge of the window [x0, x1] that they are beyond, at their lateral
-    position, with the distance from E, e.g. "S 340 m ahead of E". Chips at the same edge
-    and in the same lane are stacked downwards."""
+    """Names O, S and the extra obstacles at the edge of the window [x0, x1] that they are
+    beyond, at their lateral position, with the distance from E, e.g. "S 340 m ahead of E".
+    Chips at the same edge and in the same lane are stacked downwards."""
     x_E = steps["E"][i, 0]
     low, high = ax.get_ylim()
     placed = []
-    for name, x, y in _beyond(steps, scene, i, x0, x1):
+    for name, x, y, color in _beyond(steps, scene, i, x0, x1):
         behind = x < x0
         text = f"{name} {abs(x - x_E):.0f} m " + ("behind E" if behind else "ahead of E")
         text = f"{LEFT_ARROW} {text}" if behind else f"{text} {RIGHT_ARROW}"
@@ -462,8 +481,8 @@ def _edge_chips(ax, steps, scene, i, x0, x1):
                     textcoords="offset points", ha="left" if behind else "right", va="center",
                     color="white", fontsize=ANIM_SMALL, weight="bold", zorder=7, gid=EDGE_GID,
                     annotation_clip=False,
-                    bbox={"boxstyle": f"round,pad={EDGE_PAD}", "facecolor": COLORS[name],
-                          "edgecolor": COLORS[name]})
+                    bbox={"boxstyle": f"round,pad={EDGE_PAD}", "facecolor": color,
+                          "edgecolor": color})
 
 
 def _mode_tags(ax, steps, scene, i, cycle):
@@ -687,7 +706,7 @@ def render_candidates_gif(out: Path, fps: int = 10):
     end = {"marker": "|", "markersize": 10, "markeredgewidth": 2}
     legend = [("selected", {"color": MUTED, **selected}),
               ("other feasible", {"color": _tint(MUTED, SURFACE), **other})]
-    if np.any(steps["S"][:, 2] != 0.0):      # a stopped S has no path to draw
+    if np.any(_obstacle_states(steps)[..., 2] != 0.0):      # a stopped obstacle has no path to draw
         legend.append(("S predicted", prediction))
     dotted = [label for key, label in (("fallback", "Fallback reference"),
                                        ("kept_previous", "kept previous trajectory"))
@@ -696,13 +715,13 @@ def render_candidates_gif(out: Path, fps: int = 10):
         legend.append((" / ".join(dotted), {"color": MUTED, **reference}))
 
     def draw(ax, steps, k, i, cycle, mark):
-        # S over the same horizon as the candidates, constant velocity and fixed p_y
-        # (the obstacle model the planners use).
-        s_x, s_y, s_v = steps["S"][i]
-        s_path = s_x + s_v * horizon
-        ax.plot(s_path, np.full_like(s_path, s_y), zorder=2, **_stroke(prediction, mark))
-        ax.plot(s_path[-1], s_y, color=COLORS["S"], zorder=3,
-                **(end if mark else {**end, "markersize": end["markersize"] * STRIP_LINE}))
+        # Every obstacle over the same horizon as the candidates, constant velocity and fixed
+        # p_y (the obstacle model the planners use).
+        for _, s_x, s_y, s_v in _obstacles(steps, i):
+            s_path = s_x + s_v * horizon
+            ax.plot(s_path, np.full_like(s_path, s_y), zorder=2, **_stroke(prediction, mark))
+            ax.plot(s_path[-1], s_y, color=COLORS["S"], zorder=3,
+                    **(end if mark else {**end, "markersize": end["markersize"] * STRIP_LINE}))
         applied = _applied_pair(cycle)
         pair = applied or (None, None)
         labels = []

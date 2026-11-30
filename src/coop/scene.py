@@ -53,6 +53,12 @@ class WorldState:
     E: VehicleState
     O: VehicleState
     S: ObstacleState
+    extras: tuple[ObstacleState, ...] = ()   # scene.extra_obstacles, in config order
+
+    @property
+    def obstacles(self) -> tuple[ObstacleState, ...]:
+        """Every non-communicating vehicle: S, then the extra obstacles."""
+        return (self.S, *self.extras)
 
 
 class Mode(str, Enum):
@@ -65,11 +71,23 @@ def dimensions(scene: SceneConfig) -> dict[str, Dimensions]:
             "S": Dimensions(scene.L_S, scene.W_S)}
 
 
+def obstacle_names(n_extra: int) -> tuple[str, ...]:
+    """S, then S1..Sn for the extra obstacles in config order."""
+    return ("S", *(f"S{i + 1}" for i in range(n_extra)))
+
+
+def contact_pairs(n_extra: int) -> tuple[tuple[str, str], ...]:
+    """Pairs of the contact check: E-O, then E and O against every obstacle. Two
+    obstacles are not checked against each other (team)."""
+    return (("E", "O"), *((v, s) for s in obstacle_names(n_extra) for v in ("E", "O")))
+
+
 def sample_scene(config: Config) -> tuple[SceneConfig, int | None]:
     """Draw the initial conditions once, before the loop; identity when disabled.
 
     Speeds get a uniform offset whose interval is truncated so the speed stays in
     [0, v_max]. E and O positions vary independently; S = sampled p_x^E + sampled D_obs.
+    The extra obstacles are not varied (team).
     """
     scene, rand = config.scene, config.randomization
     if not rand.enabled:
@@ -96,6 +114,7 @@ def initial_state(scene: SceneConfig) -> WorldState:
         E=VehicleState(0.0, scene.lane_center(scene.lane_E), 0.0, scene.v0_E),
         O=VehicleState(-scene.D_O, scene.lane_center(scene.lane_O), 0.0, scene.v0_O),
         S=ObstacleState(scene.D_obs, scene.lane_center(scene.lane_S), scene.v_obs),
+        extras=tuple(ObstacleState(o.D, scene.lane_center(o.lane), o.v) for o in scene.extra_obstacles),
     )
 
 
@@ -150,14 +169,17 @@ def bodies_overlap(corners_a: np.ndarray, corners_b: np.ndarray) -> bool:
 
 
 def contacts(world: WorldState, scene: SceneConfig) -> list[tuple[str, str]]:
-    """simulation.tex Sec. 2: the L_i x W_i bodies, rotated by psi (psi = 0 for S), overlap."""
+    """simulation.tex Sec. 2: the L_i x W_i bodies, rotated by psi (psi = 0 for S), overlap.
+
+    Every extra obstacle is an L_S x W_S body with psi = 0, checked against E and O."""
     dims = dimensions(scene)
-    corners = {name: body_corners(getattr(world, name).p_x,
-                                  getattr(world, name).p_y,
-                                  0.0 if name == "S" else getattr(world, name).psi, dims[name])
-               for name in "EOS"}
-    pairs = (("E", "O"), ("E", "S"), ("O", "S"))
-    return [(a, b) for a, b in pairs if bodies_overlap(corners[a], corners[b])]
+    corners = {name: body_corners(getattr(world, name).p_x, getattr(world, name).p_y,
+                                  getattr(world, name).psi, dims[name])
+               for name in "EO"}
+    for name, obstacle in zip(obstacle_names(len(world.extras)), world.obstacles):
+        corners[name] = body_corners(obstacle.p_x, obstacle.p_y, 0.0, dims["S"])
+    return [(a, b) for a, b in contact_pairs(len(world.extras))
+            if bodies_overlap(corners[a], corners[b])]
 
 
 def road_departures(world: WorldState, scene: SceneConfig) -> list[str]:

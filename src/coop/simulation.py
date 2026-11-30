@@ -25,6 +25,7 @@ from .scene import (
     ObstacleState,
     VehicleState,
     WorldState,
+    contact_pairs,
     contacts,
     current_lane,
     initial_state,
@@ -47,9 +48,11 @@ class StepLog:
     E_vel: list = field(default_factory=list)        # (v_x, v_y): centre velocity
     O_vel: list = field(default_factory=list)
     S: list = field(default_factory=list)            # (p_x, p_y, v_x)
+    S_extra: list = field(default_factory=list)      # (extra obstacle S1.., (p_x, p_y, v_x))
     command_raw: list = field(default_factory=list)  # (vehicle, [a, delta]) before clipping
     command_clipped: list = field(default_factory=list)
-    contact: list = field(default_factory=list)      # (E-O, E-S, O-S) per state
+    contact: list = field(default_factory=list)      # scene.contact_pairs per state: E-O, E-S, O-S,
+                                                     # then E-S1, O-S1, ... for the extra obstacles
     road_departure: list = field(default_factory=list)  # (E, O) per state
 
     def record_state(self, world: WorldState, config: Config) -> None:
@@ -59,15 +62,19 @@ class StepLog:
         self.E_vel.append((world.E.v_x, world.E.v_y))
         self.O_vel.append((world.O.v_x, world.O.v_y))
         self.S.append((world.S.p_x, world.S.p_y, world.S.v_x))
+        self.S_extra.append([(o.p_x, o.p_y, o.v_x) for o in world.extras])
         pairs = contacts(world, config.scene)
-        self.contact.append([p in pairs for p in (("E", "O"), ("E", "S"), ("O", "S"))])
+        self.contact.append([p in pairs for p in contact_pairs(len(world.extras))])
         departed = road_departures(world, config.scene)
         self.road_departure.append([v in departed for v in VEHICLES])
 
     def arrays(self) -> dict[str, np.ndarray]:
-        return {name: np.asarray(getattr(self, name), dtype=bool if name in ("contact", "road_departure")
-                                 else float)
-                for name in self.__dataclass_fields__}
+        arrays = {name: np.asarray(getattr(self, name), dtype=bool if name in ("contact", "road_departure")
+                                   else float)
+                  for name in self.__dataclass_fields__}
+        # (states, extra obstacles, 3) also when there is no extra obstacle.
+        arrays["S_extra"] = arrays["S_extra"].reshape(len(self.t), -1, arrays["S"].shape[-1])
+        return arrays
 
 
 @dataclass
@@ -181,7 +188,7 @@ def run_simulation(config: Config, clock=wallclock.perf_counter) -> SimulationRe
             plans, plan_time = {}, {}
             for name in VEHICLES:
                 begin = clock()
-                mode, cands = planners.plan(name, states[name], [world.S])
+                mode, cands = planners.plan(name, states[name], world.obstacles)
                 plan_time[name] = clock() - begin
                 plans[name] = VehiclePlan(name, mode, states[name].p_x, getattr(scene, f"L_{name}"),
                                           getattr(scene, f"W_{name}"), tuple(cands))
@@ -235,7 +242,8 @@ def run_simulation(config: Config, clock=wallclock.perf_counter) -> SimulationRe
                 clipped.append((float(a), float(delta)))
                 nxt[n] = step_vehicle(state, float(a), float(delta), scene.dt_sim, scene.v_max, config.vehicle)
             world = WorldState(round((m * steps_per_cycle + i + 1) * scene.dt_sim, 12), nxt["E"], nxt["O"],
-                               step_obstacle(world.S, scene.dt_sim))
+                               step_obstacle(world.S, scene.dt_sim),
+                               tuple(step_obstacle(o, scene.dt_sim) for o in world.extras))
             log.command_raw.append(raw)
             log.command_clipped.append(clipped)
             log.record_state(world, config)
@@ -260,8 +268,8 @@ def summary(result: SimulationResult) -> dict:
     for pair in pairs:
         counts[",".join(pair)] = counts.get(",".join(pair), 0) + 1
     return {
-        "first_contact": {name: first(arrays["contact"][:, i])
-                          for i, name in enumerate(("E-O", "E-S", "O-S"))},
+        "first_contact": {"-".join(pair): first(arrays["contact"][:, i]) for i, pair in enumerate(
+            contact_pairs(len(result.config.scene.extra_obstacles)))},
         "first_road_departure": {name: first(arrays["road_departure"][:, i])
                                  for i, name in enumerate(VEHICLES)},
         "fallback_time": result.fallback_time,

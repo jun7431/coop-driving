@@ -24,6 +24,8 @@ W_S = 2.0
 T_sim = 15.0
 dt_sim = 0.01            # simulation.tex Sec. 1
 v_max = 40.0             # vehicle-model speed cap (simulation.tex Sec. 3, team)
+extra_obstacles = []     # more non-communicating vehicles {lane, D, v}: D = p_x from E's initial centre,
+                         # v = constant speed; size L_S x W_S (team request, not in scenario.tex)
 
 [randomization]          # scenario.tex open item; team: off by default (reproducibility, Sec. 4)
 enabled = false

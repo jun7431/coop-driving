@@ -373,3 +373,20 @@
 | E·O의 선이 겹칠 때는 그 프레임에서 앞에 있는 차량의 선을 위에 그림. 각 차량의 선이 자기 차체에서부터 보이고, 뒤 차량의 선은 앞 차량 뒤쪽까지만 보임(1 s 위치 표시와 끝점 라벨은 그대로 보임) | `viz.py:render_candidates_gif`, `LAYER` | AI-provisional | 해당 없음 |
 
 참고: K 후보와 Fallback 참조는 차량이 차로 사이에 있을 때에도 차로 중심선 위에서 시작하는 것으로 그려짐. 저장된 궤적(steps.npz `candidates`, `planned`)을 그대로 그린 것이며 시각화에서 바꾸지 않음.
+
+## 다중 비통신 차량(추가 장애물) 지원과 시나리오 다양성 테스트 (2026-11-30)
+
+요청: 1차로·3차로에 여러 장애물을 두고 다양한 시나리오로 테스트. docs 범위 밖의 확장임: scenario.tex 1절은 "There is no other traffic", simulation.tex 2절의 접촉 검사는 "each pair of E, O, S"로 적혀 있음. planner·선택 로직은 변경하지 않았고(이미 장애물 목록을 받음, Q10·Q11), 장면·로그·표시만 확장. 브랜치 `feat/multi-obstacle-scenarios`.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 기존 S 키(`D_obs`, `v_obs`, `lane_S`)는 그대로 두고 `scene.extra_obstacles`를 추가. 기본값 `[]`, 항목은 `{lane, D, v}`(D는 E 초기 중심 기준 p_x, v는 등속). 추가 장애물도 크기 `L_S × W_S`, 차로 유지, psi = 0 | `config.py:ExtraObstacle`, `SceneConfig.extra_obstacles`, `configs/v3.toml`, `scene.py:initial_state` | team(config 형태 선택) | 미반영(scenario.tex에 다중 장애물 없음) |
+| 검증은 S와 같은 수준: 배열이어야 하고 각 항목의 키는 정확히 `lane`, `D`, `v`; `lane`은 1·2·3, `D`는 유한, `v ≥ 0`. `v`의 상한과 장애물끼리의 겹침은 검사하지 않음 | `config.py:ExtraObstacle`, `_extra_obstacle` | AI-provisional(S의 기존 검증을 따름) | 미반영 |
+| 추가 장애물의 이름은 config 순서대로 S1..Sn, 기존 S는 그대로 | `scene.py:obstacle_names` | AI-provisional(계획 승인) | 해당 없음 |
+| 접촉 기록은 E-O, 그리고 E·O 대 각 장애물만. 장애물끼리는 기록하지 않음. `contact` 열 순서는 E-O, E-S, O-S, E-S1, O-S1, …; 추가 장애물이 없으면 기존 3열과 같음. `metrics.json`의 `first_contact` 키도 같은 순서 | `scene.py:contact_pairs`, `contacts`, `simulation.py:StepLog`, `summary` | team | 미반영(simulation.tex 2절은 E, O, S만) |
+| randomization을 켜도 추가 장애물은 흔들지 않음(난수 추출 순서 불변) | `scene.py:sample_scene` | team | 미반영 |
+| 추가 장애물의 상태는 `steps.npz`의 `S_extra`(state, 장애물, (p_x, p_y, v_x))에 기록. 기존 `S`는 (state, 3) 그대로 | `simulation.py:StepLog` | AI-provisional | 미반영 |
+| 그림과 GIF는 추가 장애물을 기존 S와 같은 모양(색, 크기 `L_S × W_S`, 이름 라벨, 화면 밖 표지, 예측선)으로 그리기만 함. S만 있는 실행의 그림은 변경 없음(`01_Nominal`을 변경 전후로 렌더링해 PNG 4장과 GIF 2개가 픽셀 단위로 같음을 확인). `S_extra`가 없는 이전 출력 폴더도 그대로 그려짐. 장애물이 많을 때의 표시(같은 차로의 화면 밖 표지가 차체를 가림, 예측선 겹침, 범례 문구 "S predicted")는 정하지 않고 남겨 둠 | `viz.py:_obstacle_states`, `_obstacles`, `_bodies`, `render_scene`, `render_states`, `_beyond`, `_edge_chips`, `render_candidates_gif` | AI-provisional(계획 승인) / 혼잡한 경우의 표시는 팀 선택 필요 | 해당 없음 |
+| 시나리오는 FCP–OAP 배치만 구성(한 시점에 E·O 중 한 대만 자기 차로 앞에 비통신 차량). 실행 중 OAP–OAP가 되면 기존대로 중단되며 결과에는 "중단"으로만 기록 | `tests/test_multi_obstacle_loop.py:SCENARIOS` | team | 해당 없음(OAP–OAP는 cooperative_decision_making.tex의 TODO) |
+| 합격 기준: 탐색 실행 결과(접촉, Fallback, 선택 쌍, 중단)는 보고만 하고, pytest는 docs에 적힌 성질만 검사. "접촉 없음"과 기대 거동은 검사하지 않음 | `tests/test_multi_obstacle.py`, `tests/test_multi_obstacle_loop.py` | team | 해당 없음 |
+| 폐루프 시나리오 테스트는 `run_simulation(config, clock=lambda: 0.0)`으로 시계를 주입. 계산 시간이 50 ms budget에 가까워 부하에 따라 Fallback으로 빠지는 것을 막기 위함(deadline 동작은 `test_time_budget.py`가 검사) | `tests/test_multi_obstacle_loop.py` | AI-provisional | 해당 없음 |

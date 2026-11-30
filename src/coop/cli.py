@@ -13,7 +13,7 @@ import numpy as np
 import torch
 
 from .config import load_config
-from .scene import initial_state, sample_scene
+from .scene import initial_state, obstacle_names, sample_scene
 from .sim import SimConfig, VecEnv
 from .sim.data import load_subset, scenario_files
 from .sim.env import EPISODE_KEYS
@@ -72,7 +72,8 @@ def main(argv=None):
         for name in ("E", "O"):
             state = getattr(world, name)
             print(f"{name}: p_x={state.p_x:g}, p_y={state.p_y:g}, v={state.v:g}")
-        print(f"S: p_x={world.S.p_x:g}, p_y={world.S.p_y:g}, v_x={world.S.v_x:g}")
+        for name, obstacle in zip(obstacle_names(len(world.extras)), world.obstacles):
+            print(f"{name}: p_x={obstacle.p_x:g}, p_y={obstacle.p_y:g}, v_x={obstacle.v_x:g}")
         print(f"Initial-condition seed: {seed if seed is not None else 'disabled'}")
         print(f"Simulation ready: dt={scene.dt_sim:g}s, planning period={config.planner.h:g}s")
         return

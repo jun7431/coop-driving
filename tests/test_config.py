@@ -69,3 +69,45 @@ def test_loaded_values_equal_file_values():
     """No default is dropped, renamed or altered between the TOML file and the loader."""
     values = tomllib.loads(DEFAULT_CONFIG.read_text())
     assert load_config().to_dict() == values
+
+
+EXTRA_OBSTACLES = "scene.extra_obstacles=[{lane=3,D=60.0,v=0.0},{lane=1,D=-150,v=25.0}]"
+
+
+def test_extra_obstacles_default_is_empty():
+    """Default scene of scenario.tex Sec. 1: S is the only non-communicating vehicle."""
+    config = load_config()
+    assert config.scene.extra_obstacles == ()
+    assert config.to_dict()["scene"]["extra_obstacles"] == []
+
+
+def test_extra_obstacles_override_is_parsed():
+    """Team request: extra obstacles are {lane, D, v} tables, kept in config order."""
+    base, config = load_config(), load_config([EXTRA_OBSTACLES])
+    extras = config.scene.extra_obstacles
+    assert [(o.lane, o.D, o.v) for o in extras] == [(3, 60.0, 0.0), (1, -150.0, 25.0)]
+    for extra in extras:
+        assert type(extra.lane) is int and type(extra.D) is float and type(extra.v) is float
+    saved = config.to_dict()["scene"]["extra_obstacles"]
+    assert type(saved) is list and all(type(item) is dict for item in saved)
+    assert saved == [{"lane": 3, "D": 60.0, "v": 0.0}, {"lane": 1, "D": -150.0, "v": 25.0}]
+    # S itself is not touched by the extra obstacles.
+    assert (config.scene.D_obs, config.scene.v_obs, config.scene.lane_S) == (
+        base.scene.D_obs, base.scene.v_obs, base.scene.lane_S)
+
+
+@pytest.mark.parametrize("value", [
+    "3",                                    # not an array
+    "[1]",                                  # entry is not a table
+    "[{lane=1,D=10.0}]",                    # missing key
+    "[{lane=1,D=10.0,v=0.0,L=5.0}]",        # unknown key
+    "[{lane=4,D=10.0,v=0.0}]",              # outside lanes 1..3
+    "[{lane=2.0,D=10.0,v=0.0}]",            # integer required
+    "[{lane=1,D=\"far\",v=0.0}]",           # wrong type
+    "[{lane=1,D=inf,v=0.0}]",               # not finite
+    "[{lane=1,D=10.0,v=-1.0}]",             # scenario.tex Sec. 1: v_x^obs >= 0
+])
+def test_invalid_extra_obstacles_are_rejected(value):
+    tomllib.loads(f"value = {value}")       # valid TOML: the loader rejects the value, not the syntax
+    with pytest.raises(ValueError):
+        load_config([f"scene.extra_obstacles={value}"])

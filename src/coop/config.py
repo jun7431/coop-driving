@@ -49,6 +49,32 @@ def _nonnegative(table: str, obj, names) -> None:
         _require(getattr(obj, name) >= 0, f"{table}.{name} must be nonnegative")
 
 
+def _extra_obstacle(item) -> "ExtraObstacle":
+    if isinstance(item, ExtraObstacle):
+        return item
+    known = {field.name for field in fields(ExtraObstacle)}
+    _require(isinstance(item, dict), "scene.extra_obstacles entries must be {lane, D, v} tables")
+    unknown, missing = item.keys() - known, known - item.keys()
+    _require(not unknown and not missing,
+             f"Invalid scene.extra_obstacles entry: unknown keys={sorted(unknown)}, "
+             f"missing keys={sorted(missing)}")
+    return ExtraObstacle(**item)
+
+
+@dataclass(frozen=True)
+class ExtraObstacle:
+    """One more non-communicating vehicle (team request; not in scenario.tex): lane,
+    D = p_x from E's initial centre, constant speed v. Its size is L_S x W_S."""
+    lane: int
+    D: float
+    v: float
+
+    def __post_init__(self):
+        _check_types("scene.extra_obstacles", self)
+        _require(self.lane in (1, 2, 3), "scene.extra_obstacles.lane must be 1, 2 or 3")
+        _nonnegative("scene.extra_obstacles", self, ("v",))
+
+
 @dataclass(frozen=True)
 class SceneConfig:
     v0_E: float
@@ -72,9 +98,14 @@ class SceneConfig:
     T_sim: float
     dt_sim: float
     v_max: float
+    extra_obstacles: tuple
 
     def __post_init__(self):
-        _check_types("scene", self)
+        _check_types("scene", self, skip=("extra_obstacles",))
+        _require(isinstance(self.extra_obstacles, (list, tuple)),
+                 "scene.extra_obstacles must be an array of {lane, D, v} tables")
+        object.__setattr__(self, "extra_obstacles",
+                           tuple(_extra_obstacle(item) for item in self.extra_obstacles))
         _positive("scene", self, ("W_lane", "L_E", "L_O", "L_S", "W_E", "W_O", "W_S",
                                   "T_sim", "dt_sim", "v_max"))
         _nonnegative("scene", self, ("v_obs",))
@@ -248,7 +279,10 @@ class Config:
                  "planner.a_x_max must not exceed controller.accel_scale (controller.tex Sec. 4)")
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        values = asdict(self)
+        # A list, as in the TOML file, so the saved config equals the loaded values.
+        values["scene"]["extra_obstacles"] = list(values["scene"]["extra_obstacles"])
+        return values
 
 
 def load_config(overrides=(), config_path: Path | str | None = None) -> Config:

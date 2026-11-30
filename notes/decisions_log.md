@@ -390,3 +390,50 @@
 | 시나리오는 FCP–OAP 배치만 구성(한 시점에 E·O 중 한 대만 자기 차로 앞에 비통신 차량). 실행 중 OAP–OAP가 되면 기존대로 중단되며 결과에는 "중단"으로만 기록 | `tests/test_multi_obstacle_loop.py:SCENARIOS` | team | 해당 없음(OAP–OAP는 cooperative_decision_making.tex의 TODO) |
 | 합격 기준: 탐색 실행 결과(접촉, Fallback, 선택 쌍, 중단)는 보고만 하고, pytest는 docs에 적힌 성질만 검사. "접촉 없음"과 기대 거동은 검사하지 않음 | `tests/test_multi_obstacle.py`, `tests/test_multi_obstacle_loop.py` | team | 해당 없음 |
 | 폐루프 시나리오 테스트는 `run_simulation(config, clock=lambda: 0.0)`으로 시계를 주입. 계산 시간이 50 ms budget에 가까워 부하에 따라 Fallback으로 빠지는 것을 막기 위함(deadline 동작은 `test_time_budget.py`가 검사) | `tests/test_multi_obstacle_loop.py` | AI-provisional | 해당 없음 |
+
+## 협력 데모 10개와 무통신 대조군 (2026-11-30)
+
+요청: 통신 차량과 장애물이 있는 장면에서 협력의 효과를 보여주는 데모 10개. 최종 목표는 "지연이 조금 있어도 통신이 무통신보다 서로에게 낫다"를 보이는 것. 코드·테스트·docs·`v3.toml`은 변경하지 않았고, CLI `--set`으로 값을 덮어써 `outputs/demoNN_…`(V2V)와 `outputs/demoNN_nocomm`(대조군)을 만듦. 실행별 전체 설정은 각 폴더의 `metrics.json`에 있음.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 데모 구성 원칙: 장애물은 고정하고 상대 차량의 상황만 한 가지씩 바꿈. 각자 최선이 충돌하는 경우, 해법이 달라지는 경우, 한계(Fallback), 도움받는 쪽이 E인 경우와 O인 경우를 모두 포함 | `outputs/demo01_…`–`demo10_…` | team(구성 승인) | 해당 없음 |
+| 무통신 대조군의 정의: 상대 차량 자리에 같은 초기 위치·속도의 등속 비통신 차량(`scene.extra_obstacles`)을 두고, 실제 상대 차량은 300 m 앞으로 보내 관여하지 않게 함. 01–06·09·10은 `D_O=-300`, `v0_O=30`, 대역 `{lane=1, D=−(원래 D_O), v=(원래 v0_O)}`. 역할 반전 07·08은 실제 E를 원점에 두고 나머지를 300 m 뒤로 옮김(`lane_S=1`, `D_obs=-180`, `D_O=300+(원래 D_O)`, 대역 `{lane=2, D=-300, v=30}`) | `outputs/demoNN_nocomm` | team(대조군 포함과 방식 선택) | 미반영(docs에 무통신 비교 없음) |
+| 대조군의 한계는 정하지 않고 남겨 둠: 대역 차량은 반응하지 않고 E·O는 그 등속 운동을 정확히 예측함. 300 m 거리와 실제 상대 차량의 속도 30 m/s는 관여를 막기 위한 값 | — | AI-provisional | 해당 없음 |
+| V2V 대 무통신 평가 기준: 접촉이 있으면 최하, Fallback에 들어갔으나 접촉이 없으면 그다음, 정상 주행이 가장 위. 둘 다 정상 주행이면 막힌 차량(자기 차로 앞에 비통신 차량이 있는 쪽)이 종료 시점에 선호 차로에 있는지로 가르고, 그것도 같으면 "같음". 주행 거리·최저 속도 등은 참고 수치로만 적고 판정에 쓰지 않음 | 평가(저장소 밖 스크립트) | team | 미반영(docs에 평가 기준 없음) |
+| 둘 다 정상 주행일 때 E·O의 cost 합으로 비교하는 방식은 시도 후 채택하지 않음. 시도한 계산: docs의 후보 cost 식을 실제 주행 궤적 전체(15 s, h=0.1 s 표본, N=150)에 한 번 적용, 무통신에서는 대역 차량을 상대 차량으로 계산. 채택하지 않은 이유: 눈으로 보아 차이가 없는 실행(01, 05, 09)이 작은 cost 차이로 갈림(09는 횡가속도 순간 최댓값 차이가 판정을 좌우) | 평가(저장소 밖 스크립트) | team(불채택) | 해당 없음 |
+| `demo08_nocomm`은 비교에서 보류: O가 2차로에 완전히 들어가기 전에(S 뒤 27 m) 다시 좌측 변경을 골라 S를 S자로 지나감. 무통신에서는 2차로 앞차가 비통신이라 O가 OAP로 남아 L 후보가 있고, V2V에서는 앞차가 통신 차량 E라 FCP가 되어 차선 변경 후보가 없음 | `outputs/demo08_nocomm` | team(이상 지적) / 원인 설명은 AI 확인 | 해당 없음 |
+
+V2V 데모가 기본값에서 덮어쓴 값(`scene.`):
+
+| 폴더 | 덮어쓴 값 |
+|---|---|
+| `demo01_baseline_no_conflict` | `D_obs=120` |
+| `demo02_O_yields_decel` | `D_obs=120`, `D_O=20`, `v0_O=33` |
+| `demo03_O_yields_accel` | `D_obs=120`, `D_O=-10`, `v0_O=32` |
+| `demo04_E_goes_right` | `D_obs=120`, `D_O=0`, `v0_O=30` |
+| `demo05_E_boxed_in` | demo04 + `extra_obstacles`: 3차로 D=20, −10, −40, −70, v=30 |
+| `demo06_moving_obstacle` | demo02 + `v_obs=15` |
+| `demo07_E_helps_O` | `lane_S=1`, `D_obs=120`, `D_O=10`, `v0_O=30` |
+| `demo08_O_waits_then_merges` | `lane_S=1`, `D_obs=120`, `D_O=0`, `v0_O=30` |
+| `demo09_replan_L_to_R` | `D_obs=150`, `D_O=60`, `v0_O=40` |
+| `demo10_limit_fallback` | `D_obs=120`, `D_O=60`, `v0_O=40` |
+
+### 평가 기준 3단계 변경: 종료 차로 → E+O cost 합 (2026-11-30)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| V2V 대 무통신 평가 기준을 바꿈: 1) 접촉 최하, 2) Fallback(접촉 없음) 그다음은 그대로. 3) 같은 등급이면 E와 O의 실현 cost 합이 낮은 쪽이 유리(이유: cost에 선호 차로 항이 이미 들어 있음). 앞의 "종료 시점 선호 차로" 기준과 "cost 합 불채택" 결정을 대체함 | `outputs/demo_comparison/evaluate_cost.py` | team | 미반영 |
+| 실현 cost 계산: docs 후보 cost 식을 주행 궤적 전체(15 s, h=0.1 s 표본, N=150)에 한 번 적용. 가속도는 기록된 중심 속도의 차분, slack은 s = max(\|a\| − a_soft, 0). 무통신에서는 등속 대역 차량을 상대 차량으로 계산 | 같은 파일 `realized_cost` | AI-provisional(앞서 시도한 방식 재사용) | 해당 없음 |
+| cost 합 차이가 1 미만이면 "같음"(같은 실행끼리의 계산 오차 약 1e-11과 1주기 deadline 초과로 생기는 약 0.005 차이를 흡수) | `outputs/demo_comparison/evaluate_cost.py:SAME_TOL` | team(1e-6, 1, 20 중 선택) | 해당 없음 |
+
+### 랜덤 장면 40개 추가와 50개 비교 (2026-11-30)
+
+요청: 01–10에 랜덤 장면 40개(11–50)를 더해 V2V와 무통신을 50개로 비교. 코드·테스트·docs·`v3.toml`은 변경하지 않음. 폴더는 `outputs/demoNN_random_E|O`(V2V)와 `outputs/demoNN_nocomm`, 생성·실행·판정 스크립트와 장면 목록·판정 표는 `outputs/demo_comparison/`.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 랜덤 장면 생성: 고정 seed 20261130, E가 막힌 장면 20개와 O가 막힌 장면 20개. 막힌 차량 25–35 m/s, S는 막힌 차량 앞 80–220 m(절반 정지, 절반 5–20 m/s), 상대 차량은 막힌 차량의 60 m 앞–120 m 뒤에서 25–40 m/s, 3차로 비통신 차량 0–3대(−80–200 m, 15–35 m/s). 같은 차로 초기 간격 20 m 이상, 등속으로 10 s 안에 S에 닿는 장면만 사용. 비통신 차량은 3차로에만 두어 OAP–OAP 중단을 피함 | `outputs/demo_comparison/gen_scenes.py` | AI-provisional(사용자는 "랜덤 배치"만 지정) | 해당 없음 |
+| 무통신 대조군은 01–10과 같은 방식. O가 막힌 장면은 07·08처럼 실제 E를 원점에 두고 나머지를 300 m 뒤로 옮김 | 같은 파일 `overrides` | team 방식을 AI가 적용 | 미반영 |
+| 무통신 실행에서 세는 접촉은 막힌 차량의 접촉만. 300 m 떨어진 실제 상대 차량의 접촉(Fallback으로 멈춘 실제 상대를 등속 대역이 들이받는 경우 등)은 장면 구성의 부산물로 보고 제외 | `outputs/demo_comparison/evaluate50.py` | AI-provisional | 해당 없음 |
+| 실행은 CLI로 하나씩 순서대로(50 ms 실시간 budget). 6개 실행에서 deadline 초과 1주기씩 있었고, 시계를 멈춘 메모리 내 시험 실행과 비교해 해당 1주기 외에는 선택 결과가 같았음 | `outputs/demo_comparison/run_random.py` | AI | 해당 없음 |

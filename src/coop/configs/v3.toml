@@ -21,7 +21,7 @@ L_S = 5.0
 W_E = 2.0
 W_O = 2.0
 W_S = 2.0
-T_sim = 15.0
+T_sim = 12.0
 dt_sim = 0.01            # simulation.tex Sec. 1
 v_max = 40.0             # vehicle-model speed cap (simulation.tex Sec. 3, team)
 extra_obstacles = []     # more non-communicating vehicles {lane, D, v}: D = p_x from E's initial centre,
@@ -35,6 +35,15 @@ v_O_range = 1.0          # PROVISIONAL: uniform offset on v0_O
 p_E_range = 2.0          # PROVISIONAL: uniform offset on p_x of E
 p_O_range = 2.0          # PROVISIONAL: uniform offset on p_x of O
 D_obs_range = 2.0        # PROVISIONAL: uniform offset on D_obs; S = sampled p_x^E + sampled D_obs
+
+[communication]          # simulation.tex Sec. 1 (T_on, T_off)
+on_time = 4.0            # from t = 0: delay-free V2V of docs/ for on_time, then no V2V for off_time,
+off_time = 0.0           # repeated to the end of the run; integer multiples of planner.h.
+                         # Without V2V nothing is exchanged; each vehicle sees the other as a
+                         # non-communicating vehicle and selects its own lowest-cost feasible
+                         # candidate (Fallback and the deadline rule apply per vehicle).
+                         # Team patterns (on_time, off_time): (4, 0) always V2V, (3, 1), (2, 2),
+                         # (1, 3), (0, 4) never V2V
 
 [planner]                # fcp.tex, ocp_lane_change.tex, ocp_lane_keeping.tex
 N = 50

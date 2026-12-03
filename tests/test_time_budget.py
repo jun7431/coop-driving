@@ -42,6 +42,25 @@ def run_with_delays(monkeypatch, overrides, plan_delay=None, select_delay=None):
     return run_simulation(load_config(overrides), clock=clock)
 
 
+def test_default_clock_is_simulated_time(monkeypatch):
+    """Team (2026-12-03): without a clock argument planning takes no time in the run, however
+    long it takes on the machine, so a run does not depend on real time."""
+    import time
+
+    plan = sim.Planners.plan
+
+    def slow_plan(self, name, state, obstacles, peer=None):
+        time.sleep(2 * load_config().planner.time_budget)
+        return plan(self, name, state, obstacles, peer=peer)
+
+    monkeypatch.setattr(sim.Planners, "plan", slow_plan)
+    result = run_simulation(load_config(["scene.T_sim=0.2"]))
+    for c in result.cycles:
+        assert c["compute_time"] == {"E": 0.0, "O": 0.0}
+        assert c["deadline_missed"] == {"E": False, "O": False} and not c["fallback"]
+    assert result.wall_time > 0.0
+
+
 def test_default_budget_is_the_docs_value():
     assert load_config().planner.time_budget == 0.05
 

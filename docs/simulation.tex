@@ -26,7 +26,7 @@
 \vspace{-5pt}
 
 \section*{1. Simulation Loop}
-One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks:} simulation step $\Delta t=0.01\,\mathrm{s}$; planning period $T_{\mathrm{plan}}=h=0.1\,\mathrm{s}=10\,\Delta t$, cycle $m$ starts at $t_m=mT_{\mathrm{plan}}$; horizon $Nh=5\,\mathrm{s}$; run length $T_{\mathrm{sim}}=15\,\mathrm{s}$ ($150$ cycles). States are exact and exchanged without delay (\texttt{system\_overview.tex}); computation time of planner is considered.
+One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks:} simulation step $\Delta t=0.01\,\mathrm{s}$; planning period $T_{\mathrm{plan}}=h=0.1\,\mathrm{s}=10\,\Delta t$, cycle $m$ starts at $t_m=mT_{\mathrm{plan}}$; horizon $Nh=5\,\mathrm{s}$; run length $T_{\mathrm{sim}}=12\,\mathrm{s}$ ($120$ cycles). States are exact. \textbf{Computation time} is counted in simulation time only: planning and selection take no time, so every cycle meets the $50\,\mathrm{ms}$ deadline of \texttt{system\_overview.tex}, and the real time a computation takes has no effect on a run. \textbf{Communication:} every cycle is either with communication or without it (\texttt{system\_overview.tex}). From $t=0$ the cycles are with communication for $T_{\mathrm{on}}$, then without it for $T_{\mathrm{off}}$, repeated until $T_{\mathrm{sim}}$; $T_{\mathrm{on}}$ and $T_{\mathrm{off}}$ are set in config and are \prov{} multiples of $T_{\mathrm{plan}}$. Five patterns are compared on the same scene, $(T_{\mathrm{on}},T_{\mathrm{off}})=(4,0)$, $(3,1)$, $(2,2)$, $(1,3)$, $(0,4)\,\mathrm{s}$: pattern~1 (default) communicates in every cycle, pattern~5 in none, and the $4\,\mathrm{s}$ period of patterns 2--4 repeats three times in $T_{\mathrm{sim}}$. $E$ and $O$ exchange candidates, without delay, only in a cycle with communication.
 \begin{center}
 \begin{tikzpicture}[font=\footnotesize,
   blk/.style={draw=black!55,rounded corners=1.5pt,fill=black!4,text width=3.0cm,
@@ -48,9 +48,9 @@ One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks
 \vspace{-4pt}
 \begin{enumerate}[leftmargin=1.6em,topsep=1pt,itemsep=1pt,parsep=0pt,label=\textbf{\arabic*.}]
 \item \textbf{Measure.} At $t_m$, read $(p_x,p_y,\psi,v,v_x,v_y)$ of $E$, $O$ (\texttt{controller.tex}, Sec.~1) and $(p_x,p_y,v_x)$ of $S$, without error or delay.
-\item \textbf{Mode.} OAP if $S$ is ahead in the vehicle's current lane, otherwise FCP (\texttt{scenario.tex}, Sec.~3).
-\item \textbf{Plan.} \prov{} Every candidate problem starts from the measured state, not from the $k=1$ point of the previous plan: $p_{x,0}=p_x$, $v_{x,0}=v_x$, $p_{y,0}=p_y$, $v_{y,0}=v_y$ (\texttt{controller.tex}, Sec.~3).
-\item \textbf{Select.} The pair with the lowest joint cost in $\mathcal F$ (\texttt{cooperative\_decision\_making.tex}). If $\mathcal F=\varnothing$, both vehicles enter Fallback Mode and keep it until the end of the run: no more planning; they brake to rest and stay there.
+\item \textbf{Mode.} OAP if $S$ is ahead in the vehicle's current lane, otherwise FCP (\texttt{scenario.tex}, Sec.~3). Without communication, the other of $E$ and $O$ counts like $S$.
+\item \textbf{Plan.} \prov{} Every candidate problem starts from the measured state, not from the $k=1$ point of the previous plan: $p_{x,0}=p_x$, $v_{x,0}=v_x$, $p_{y,0}=p_y$, $v_{y,0}=v_y$ (\texttt{controller.tex}, Sec.~3). Without communication, the other of $E$ and $O$ is an obstacle like $S$: its $(p_x,p_y,v_x)$ measured at $t_m$, constant $v_x$, fixed $p_y$ and \prov{} its own length. A trajectory received in an earlier cycle is not used.
+\item \textbf{Select.} With communication: the pair with the lowest joint cost in $\mathcal F$ (\texttt{cooperative\_decision\_making.tex}); if $\mathcal F=\varnothing$, both vehicles enter Fallback Mode. Without communication: each vehicle selects its own feasible candidate with the lowest cost $J_v^i$, ties by $K\succ R\succ L$ in OAP and $C\succ D\succ A$ in FCP; a vehicle with no feasible candidate enters Fallback Mode alone. A vehicle keeps Fallback Mode until the end of the run, also when communication returns: no more planning; it brakes to rest and stays there. While one vehicle is in Fallback Mode, the other plans and selects as without communication in every cycle.
 \item \textbf{Track.} For $10$ simulation steps the controller tracks the selected trajectory with $t_0=t_m$ (\texttt{controller.tex}) and the model of Sec.~2 advances the vehicles. Only the first $T_{\mathrm{plan}}$ of each trajectory is driven.
 \end{enumerate}
 
@@ -74,7 +74,7 @@ v_x^+&=v^+\Big(\cos\psi^+-\frac{l_r}{L}\tan\delta\,\sin\psi^+\Big), & v_y^+&=v^+
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt,parsep=0pt]
 \item \textbf{Contact}, each pair of $E$, $O$, $S$: the bodies overlap. A body is the $L_i\times W_i, i\in{E,O,S}$ rectangle centred at $(p_x,p_y)$ and rotated by $\psi$ ($\psi=0$ for $S$).
 \item \textbf{Road departure} \prov, $E$ and $O$: $|p_y|+\tfrac12(L_E|\sin\psi|+W_E\cos\psi)>\tfrac32W_{\mathrm{lane}}$ ($L_O,W_O$ for $O$): a body corner is beyond the road edge.
-\item \textbf{Log.} Every step: states of $E$, $O$, $S$, commands $(a,\delta)$ before and after clipping, both checks. Every cycle: mode, candidates with costs, $\mathcal F$, selected pair, Fallback flag (needed by \texttt{scenario.tex}, Sec.~4).
+\item \textbf{Log.} Every step: states of $E$, $O$, $S$, commands $(a,\delta)$ before and after clipping, both checks. Every cycle: communication state, mode, candidates with costs, $\mathcal F$, selected pair, Fallback flag (needed by \texttt{scenario.tex}, Sec.~4).
 \end{itemize}
 
 \section*{3. Parameter Values Set Here}

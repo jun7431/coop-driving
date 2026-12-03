@@ -437,3 +437,249 @@ V2V 데모가 기본값에서 덮어쓴 값(`scene.`):
 | 무통신 대조군은 01–10과 같은 방식. O가 막힌 장면은 07·08처럼 실제 E를 원점에 두고 나머지를 300 m 뒤로 옮김 | 같은 파일 `overrides` | team 방식을 AI가 적용 | 미반영 |
 | 무통신 실행에서 세는 접촉은 막힌 차량의 접촉만. 300 m 떨어진 실제 상대 차량의 접촉(Fallback으로 멈춘 실제 상대를 등속 대역이 들이받는 경우 등)은 장면 구성의 부산물로 보고 제외 | `outputs/demo_comparison/evaluate50.py` | AI-provisional | 해당 없음 |
 | 실행은 CLI로 하나씩 순서대로(50 ms 실시간 budget). 6개 실행에서 deadline 초과 1주기씩 있었고, 시계를 멈춘 메모리 내 시험 실행과 비교해 해당 1주기 외에는 선택 결과가 같았음 | `outputs/demo_comparison/run_random.py` | AI | 해당 없음 |
+
+## 통신 지연 τ 추가 (2026-12-01)
+
+요청: 첨부 논문(Wang et al., "Multi-Vehicle Conflict Management With Status and Intent Sharing Under Time Delays", IEEE T-IV 2023)의 통신 지연만 상수 τ로 넣고 config에서 지정. 논문의 자기 차량 지연 σ 모델과 goal-oriented controller는 넣지 않음. 브랜치 `feat/comm-delay`(`feat/multi-obstacle-scenarios` 6e91a47에서 분기).
+
+docs 범위 밖의 확장임. docs는 지연이 없다고 적혀 있고 수정하지 않았음: `system_overview.tex` Assumptions("exchanged information is complete and delay-free"), `cooperative_decision_making.tex` Assumptions("zero communication delay"), `simulation.tex` 1절("exchanged without delay"), Step 3("starts from the measured state"), Step 5("t_0 = t_m"). 기본값 τ = 0에서는 docs의 동작 그대로임.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| config에 `[communication] tau` 추가, 기본값 0.0. 0 ≤ τ ≤ `planner.h`이고 `scene.dt_sim`의 정수배여야 하며 벗어나면 ValueError | `config.py:CommunicationConfig`, `Config.__post_init__`, `configs/v3.toml` | team | 미반영 |
+| τ의 정의: V2V 통신 지연만이며 계산 시간은 포함하지 않음. t_m에 계획한 후보를 t_m에 송신한 것으로 보고 t_m+τ에 도착·전환함. 같은 날 먼저 정한 "측정부터 전환까지의 전체 지연(계산 + 채널)" 정의를 대체함. 코드 동작은 바꾸지 않고 정의 문구만 수정 | `configs/v3.toml` 주석, `config.py:CommunicationConfig`, `simulation.py` 모듈 설명 | team | 미반영 |
+| 협력 방식은 동기: t_m에 계획·송신, t_m+τ에 두 차량이 같은 데이터로 같은 쌍을 선택하고 그 시각부터 추종(t0 = t_m+τ). [t_m, t_m+τ)에는 그때까지의 궤적을 계속 추종. τ = h이면 다음 cycle 시작에서 전환을 먼저 하고 계획함 | `simulation.py:run_simulation` (`pending`, `switch`) | team | 미반영 |
+| 계획 시작점은 t_m+τ의 예측 상태: 측정 상태를 추종 중인 궤적의 그 구간 가속도 (a_x, a_y)로 τ 전파. 횡방향은 p_y + v_y τ + ½ a_y τ², v_y + a_y τ. ψ, v는 측정값 그대로(planner가 쓰지 않음). mode, current lane, tie-break의 p_x도 예측 상태로 정함 | `simulation.py:predict_start` | team / 횡방향 식과 ψ·v 처리는 AI-provisional(계획 승인) | 미반영 |
+| 예측 종방향 속도는 차량 모델(simulation.tex 2절)과 같은 식으로 제한: v_x⁺ = clip(v_x + a_x τ, 0, `scene.v_max`), p_x⁺ = p_x + ½(v_x + v_x⁺) τ. 범위 안에서는 p + vτ + ½aτ²와 같음. 이유: 제한하지 않으면 v_x,0가 0 미만이거나 v_x_max 초과일 때 FCP 후보 A·C·D가 모두 infeasible이 되어 Fallback에 들어감(planner에 직접 넣어 확인) | `simulation.py:predict_start` | team | 미반영 |
+| 비통신 차량(S, 추가 장애물)도 계획 시 등속으로 τ 전파 | `simulation.py:run_simulation` (`step_obstacle` 재사용) | AI-provisional(계획 승인) | 미반영 |
+| 초기 구간 [0, τ)는 초기 속도로 현재 차로 중심을 따라가는 등속 참조를 추종. deadline 규칙의 "이전 궤적"으로 치지 않음(cycle 0이 deadline을 넘기면 τ에 Fallback) | `cooperation.py:cruise_trajectory`, `simulation.py:run_simulation` (`active`, `timed`) | team | 미반영 |
+| 50 ms deadline은 계산 시간(계획 + 선택)만 비교하고 τ는 포함하지 않음. 초과 시 이전 쌍을 유지하는 조건은 그 쌍이 [t_m+τ, t_m+τ+h]를 덮는 것 | `simulation.py:run_simulation` (`covers_next_period(timed, t_m + tau, P)`) | AI-provisional(계획 승인) | 미반영 |
+| Fallback(F = ∅ 또는 deadline)은 t_m+τ에 두 차량이 함께 진입. 진입 시 참조와 차로 중심은 t_m+τ의 측정 상태로 정하고 t0 = t_m+τ. 이후에는 이전과 같이 매 t_m에 측정 상태로 다시 만들고 t0 = t_m(Q9). `fallback_time` = t_m+τ. τ = h이고 마지막 cycle의 결정이 Fallback이면 `fallback_time` = T_sim으로만 기록됨 | `simulation.py:run_simulation` (`switch`, `fallback_reference`) | AI-provisional(계획 승인) | 미반영 |
+| 로그: `cycles.json`의 각 cycle에 `t_effective` 추가(계획 cycle은 t_m+τ, Fallback 진입 뒤의 cycle은 t_m). `steps.npz`의 `planned[m]`은 cycle m의 결정으로 t_effective부터 추종되는 궤적(τ = 0에서는 이전 의미와 같음) | `simulation.py:run_simulation`, `SimulationResult.planned` | AI-provisional: 로그 형식 | 해당 없음 |
+| 무통신 대조군은 τ = 0으로 실행(통신이 없으므로) | 평가 규칙 | AI-provisional(계획 승인) | 미반영 |
+| 테스트는 새 파일에만 추가하고 기존 테스트와 기대값은 바꾸지 않음. 시계를 주입해 계산 시간의 영향을 뺌 | `tests/test_comm_delay.py` | AI-provisional | 해당 없음 |
+
+확인한 것:
+- τ = 0 동등성: HEAD(6e91a47) 사본과 새 코드를 시계 고정으로 실행해 기본 장면, demo02, demo09, demo10의 `steps.npz` 배열 13개와 cycle 기록·요약이 완전히 같음(cycle 기록은 새 키 `t_effective`를 빼고 비교).
+- 시계 고정 실행(15 s), τ를 0.01 s 간격으로 0–0.10 s:
+
+| 장면 | τ = 0 | τ = 0.01–0.04 | τ = 0.05–0.09 | τ = 0.10 |
+|---|---|---|---|---|
+| demo02 (O가 감속해 양보) | 정상, E 1차로 | τ = 0과 같은 결과 | Fallback(F = ∅, 1.27–2.55 s). 0.07만 접촉 없음, 나머지는 E–S 접촉(4.07–4.86 s) | 정상이나 다른 해: E가 3차로로 감(R,C) |
+| demo09 (L에서 R로 재계획) | 정상, E 3차로 | 같은 결과 | 같은 결과 | 같은 결과 |
+| demo10 (한계, Fallback) | Fallback 1.2 s, 접촉 없음 | Fallback 1.11–1.14 s, 접촉 없음 | Fallback 1.75–1.89 s, E–S 접촉(4.53–4.71 s) | Fallback 2.1 s, E–S 접촉 4.33 s |
+
+- 전환 시각의 예측 오차(선택 궤적의 k = 0 점과 그 시각 실제 상태의 차)는 세 장면 모두 τ = 0.1에서 p_x 최대 1.1 mm, p_y 최대 7.7 mm(L·R 후보). 예측 속도 제한이 걸린 cycle은 없었음.
+- demo02가 τ ≥ 0.05에서 깨지는 원인(τ = 0.05 실행의 cycle 기록으로 확인): 이 장면은 τ = 0에서도 F의 쌍이 (L,D) 하나뿐이고 E–O 종방향 간격이 d_x = 15 m보다 0.2–0.9 m 큰 상태로 진행함. 지연이 있으면 같은 시각의 간격이 더 작아져(cycle 25에서 15.40 m → 15.28 m) cycle 25에 F = ∅가 됨. 이후 E가 2차로에서 최대 감속하지만 S까지 거리가 모자라 접촉함.
+- CLI 실행(실시간 50 ms budget, deadline 초과 0회)은 시계 고정 결과와 같음: `outputs/tau0.10/demo02_O_yields_decel`, `outputs/tau0.10/demo09_replan_L_to_R`, `outputs/tau0.10/demo10_limit_fallback`, `outputs/tau0.05/demo02_O_yields_decel`(지연 실행은 기존 평가 스크립트의 `outputs/demoNN_*` 검색에 걸리지 않도록 `outputs/tau<τ>/` 아래에 둠).
+
+한계:
+- 결과 해석 범위: 지연이 알려진 상수이고 τ ≤ h이며 두 차량이 같은 시각에 전환한다는 전제임. 패킷 손실, 지연 변동, 미지의 지연은 다루지 않음. 논문은 통신 지연 구간의 상대 차량 상태를 불확실 구간으로 다루므로 방식이 다름.
+- τ 범위 제한(0 ≤ τ ≤ h, dt_sim의 정수배)의 이유는 구현 구조임. 물리적 근거는 없음.
+  - τ ≤ h: 적용 대기 중인 결정을 담는 자리(`pending`)가 하나뿐임. τ ≤ h이면 cycle m의 결정이 늦어도 t_{m+1}에 적용된 뒤 cycle m+1이 계획하므로 대기 결정이 둘 이상 쌓이지 않음. `predict_start`도 [t_m, t_m+τ)가 추종 궤적의 한 구간(가속도 일정) 안에 든다고 가정함. τ > h를 다루려면 결정 큐와, 대기 중인 궤적으로 바뀐 뒤까지 이어지는 상태 예측이 필요함.
+  - dt_sim의 정수배: 전환은 시뮬레이션 step 경계(`switch_step = round(τ/dt_sim)`)에서만 일어남. 정수배가 아니면 실제 전환 시각은 반올림된 값이 되지만 계획 시작점과 t0는 정확한 t_m+τ를 써서 둘이 어긋남. 반올림으로 넘기지 않고 config에서 거부함.
+- 계산 시간은 지연에 들어가지 않음: 계획·선택에 걸린 시간(최대 50 ms budget)은 deadline 판정에만 쓰이고 전환 시각을 늦추지 않음(τ = 0에서 t_m에 바로 적용하는 기존 동작과 같은 가정). 실제로 계산을 마친 뒤 송신한다면 전환은 t_m + 계산 시간 + τ가 되므로, 같은 τ에서 실제 전체 지연은 이 시뮬레이션보다 큼.
+- 자기 상태 예측은 추종 궤적의 참조 가속도만 사용하고 제어기의 PD 보정항은 넣지 않음. 논문 식 37–39는 포화된 명령 이력을 적분하므로 이 구현은 근사임.
+- 시각화는 수정하지 않음. τ > 0에서 `episode.gif`와 `candidates.gif`는 `planned[m]`과 후보를 t_m 프레임에 그리므로 차량보다 약 v·τ(30 m/s × 0.1 s = 3 m) 앞에서 시작하고, 1 s 위치 표시도 τ만큼 밀림. τ = h이면 헤더의 추종 후보가 한 cycle 어긋남. Fallback 음영은 `t`부터 칠해져 τ만큼 이름.
+  - 계획 궤적이 t_m+τ의 예측 상태에서 시작하는 것은 지연을 그대로 보여주는 의도된 표시로 보고 수정하지 않기로 함(team, 2026-12-02). τ = h에서 헤더의 추종 후보가 한 cycle 어긋나는 문제는 τ = h를 쓸 때 다시 검토함.
+- 이 절에서 비교한 장면은 demo02, demo09, demo10 세 개뿐임. 50개 장면의 τ = 0.05 비교는 아래 "50개 장면 τ = 0.05 비교" 절에 있음.
+
+미해결(팀 결정 필요):
+- 여유가 작은 장면(demo02)에서 τ ≥ 0.05이면 Fallback과 접촉이 생김. 지연을 고려해 여유(m_x 등)나 선택 규칙을 바꿀지, 이 결과를 그대로 한계로 보고할지.
+- demo02는 τ = 0.05–0.09에서 깨지고 τ = 0.10에서는 다른 해(E가 3차로)로 정상 주행함. 결과가 τ에 대해 단조롭지 않으므로 "τ = 0.1에서 문제없음"만으로 더 작은 지연에서도 안전하다고 할 수 없음.
+
+## outputs/ 데모 폴더 정리 (2026-12-01)
+
+요청: 데모 실행 폴더를 조건별 폴더로 정리. 폴더 이름은 그대로이고 위치만 바뀜. 위 항목들의 옛 경로는 아래처럼 읽음.
+
+| 조건 | 옛 경로 | 새 경로 |
+|---|---|---|
+| 무통신 | `outputs/demoNN_nocomm` | `outputs/nocomm/demoNN_nocomm` |
+| V2V, τ = 0 | `outputs/demoNN_…` | `outputs/tau0.00/demoNN_…` |
+| V2V, τ > 0 | `outputs/tau<τ>/demoNN_…` | 변경 없음 |
+
+`outputs/demo_comparison/`의 `evaluate50.py`, `evaluate_cost.py`, `evaluate3.py`, `metrics.py`, `run_tau.py`, `run_random.py`, `run_demos.sh`는 새 경로를 읽고 쓰도록 수정함(AI). 판정 계산은 바꾸지 않음.
+
+## 50개 장면 τ = 0.05 비교 (2026-12-01)
+
+요청: τ = 0.05로 기존 50개 장면을 실행하고 무통신, V2V τ = 0, V2V τ = 0.05를 비교하는 표 작성. 코드·테스트·docs·`v3.toml`은 변경하지 않음.
+
+| 결정 | 위치 | 누가 | docs 반영 |
+|---|---|---|---|
+| 실행: `outputs/tau0.00/demoNN_…/metrics.json`의 장면 설정을 그대로 읽고 `communication.tau=0.05`만 추가해 CLI로 하나씩 실행(50 ms 실시간 budget). 결과는 `outputs/tau0.05/demoNN_…`(같은 폴더 이름). demo02는 앞서 같은 설정으로 실행한 폴더를 그대로 씀 | `outputs/demo_comparison/run_tau.py` | AI | 해당 없음 |
+| 3종 비교: 기존 기준(접촉 < Fallback < 정상, 같은 등급이면 E+O 실현 cost 합, 차이 1 미만은 같음, 무통신은 막힌 차량의 접촉만, demo08은 무통신 비교에서 보류)을 세 실행의 각 쌍에 적용 | `outputs/demo_comparison/evaluate3.py` | AI(기준은 team 것을 그대로 사용) | 미반영 |
+| 실현 cost의 가속도·slack 항 샘플 위상: 기본값은 각 실행의 전환 시각(τ + k·h), `--phase zero`는 기존처럼 k·h. 두 결과를 모두 남김 | `evaluate3.py --phase` | AI-provisional(팀 결정 필요) | 미반영 |
+
+샘플 위상을 나눈 이유(검증함): 실현 cost는 h마다의 속도 차분으로 가속도를 구함. 궤적은 t_m + τ에 바뀌므로 τ = 0.05 실행을 k·h에서 샘플하면 전환 사이를 지나가 같은 움직임인데도 가속도·slack 항이 작게 나옴. demo04에서 τ = 0 실행을 k·h + 0.05에서 샘플한 값(가속도 37.4, slack 63.4)과 τ = 0.05 실행을 k·h에서 샘플한 값(38.5, 63.8)이 같고, 반대 조합도 같음(45.4, 128.5 대 46.2, 129.1). k·h 샘플에서는 둘 다 정상인 45개 장면 중 43개에서 τ = 0.05의 cost가 30 이상 낮게 나오고(중앙값 −76.5), 전환 시각 샘플에서는 39개가 차이 5 미만(중앙값 −0.5)임.
+
+결과(CLI 실행 50개, 모두 종료 코드 0, deadline 초과는 demo24에서 1주기):
+
+| | 접촉 | Fallback(접촉 없음) | 정상 |
+|---|---|---|---|
+| 무통신 | 9 | 1 | 40 |
+| V2V τ = 0 | 0 | 2 | 48 |
+| V2V τ = 0.05 | 3 | 2 | 45 |
+
+| 비교 | 위상 | 앞쪽 우세 | 뒤쪽 우세 | 같음 | 보류 |
+|---|---|---|---|---|---|
+| τ = 0 대 무통신 | (둘 다 τ = 0) | 23 (접촉 9, cost 14) | 9 (Fallback 1, cost 8) | 17 | 1 |
+| τ = 0.05 대 무통신 | 전환 시각 | 28 (접촉 9, cost 19) | 15 (접촉 3, Fallback 1, cost 11) | 6 | 1 |
+| τ = 0.05 대 무통신 | k·h | 42 (접촉 9, cost 33) | 7 (접촉 3, Fallback 1, cost 3) | 0 | 1 |
+| τ = 0.05 대 τ = 0 | 전환 시각 | 23 (cost) | 17 (접촉 3, Fallback 1, cost 13) | 10 | 없음 |
+| τ = 0.05 대 τ = 0 | k·h | 45 (cost) | 5 (접촉 3, Fallback 1, cost 1) | 0 | 없음 |
+
+- 무통신에서 접촉한 9개 장면(03, 07, 16, 17, 22, 23, 34, 43, 50)은 τ = 0.05에서도 모두 정상.
+- τ = 0.05에서 등급이 내려간 장면 4개(모두 `no_feasible_pair`, 무통신에서는 모두 정상): demo02(정상 → 2.55 s Fallback, 4.07 s E–S 접촉), demo10(1.20 s Fallback → 1.75 s Fallback, 4.71 s E–S 접촉), demo13(정상 → 1.65 s Fallback, 2.96 s O–S 접촉), demo37(정상 → 4.25 s Fallback, 접촉 없음).
+- demo06은 등급은 같지만 E가 좌측 변경 도중 우측으로 바꿔 cost가 약 400 높아짐((L,D) 26주기 → (K,C) 7 → (R,C) 27).
+- 원인 확인 범위: demo02, demo06, demo37은 E와 O의 후보가 각각 feasible인데 (L,D) 쌍이 25–26주기째에 F에서 빠짐(쌍 간 거리 검사). demo13은 O의 유일한 후보 R이 1.6 s에 solver infeasible이 됨(K는 처음부터 infeasible). 전환 시각의 횡방향 예측 오차는 작음(demo13 p_y 0.7 mm·v_y 0.03 m/s 이하, demo37 3.9 mm·0.16 m/s 이하). demo13과 demo37에서 어느 제약이 걸렸는지는 확인하지 않음.
+- 전환 시각 샘플에서도 둘 다 정상인 장면의 cost 차이 29개가 1–5 사이임(τ = 0.05 실행은 차분 구간이 149개로 하나 적음). 허용 오차 1로 가른 "cost" 판정 중 이 범위의 것은 우열로 읽기 어려움.
+
+산출물: `outputs/demo_comparison/compare_tau0.05.md`·`verdicts_tau0.05.csv`(전환 시각 샘플), `compare_tau0.05_phase_zero.md`·`verdicts_tau0.05_phase_zero.csv`(k·h 샘플).
+
+미해결(팀 결정 필요):
+- 지연 실행의 실현 cost를 어느 위상에서 샘플할지(전환 시각 / k·h / 다른 정의). 이에 따라 cost 판정 수가 크게 달라짐.
+- τ = 0.05 대 τ = 0처럼 차이가 작은 비교에 허용 오차 1을 그대로 쓸지.
+- 지연으로 등급이 내려간 4개 장면을 한계로 보고할지, 지연을 고려해 여유나 선택 규칙을 바꿀지(위 "통신 지연 τ 추가" 절의 미해결 항목과 같음).
+
+## 무통신 실행 `communication.enabled = false` (2026-12-02)
+
+요청: 무통신 대조군의 충돌 원인을 보던 중, 등속 대역 차량이 반응하지 않아 뒤에서 들이받는 접촉(nocomm 17, 34, 43, 50)과 대역이 멈춘 실제 상대를 들이받는 접촉이 대조군 구성의 결과임을 확인. 팀이 "두 차량이 각자 planner로 달리되 교환만 하지 않는" 방식(A안)을 선택하고 코드 수정을 요청. 브랜치 `feat/nocomm-baseline`(`feat/comm-delay` 04166f2에서 분기).
+
+docs 범위 밖의 확장임. docs는 V2V 교환과 공동 선택만 정의하며 수정하지 않았음. 기본값 `enabled = true`에서는 기존 동작 그대로임(저장된 V2V 실행 3개 `tau0.00/demo03`, `tau0.00/demo05`, `tau0.05/demo02`를 시계 고정으로 다시 실행해 `steps.npz`의 모든 배열이 같음을 확인).
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 무통신 대조군의 정의를 바꿈: 두 차량을 원래 위치에 두고 둘 다 자기 planner로 주행, 궤적 교환과 쌍 선택 없음. 앞의 "등속 대역 + 실제 상대 차량 300 m 이동" 정의(2026-11-30)를 대체 | `simulation.py:run_independent` | team(A·B·C 중 A) | 미반영(docs에 무통신 없음) |
+| config에 `[communication] enabled` 추가, 기본값 `true`. `false`이면 무통신. `enabled = false`이고 `tau > 0`이면 ValueError(무통신에는 지연이 없음) | `config.py:CommunicationConfig`, `Config.__post_init__`, `configs/v3.toml` | team(`enabled` bool / `mode` 문자열 중 선택) | 미반영 |
+| 상대 차량은 S와 같은 규칙으로 취급: 매 cycle 측정한 (p_x, p_y, v_x)에서 등속 예측, 현재 차로 유지 가정, 자기 차로 앞에 있으면 OAP(K는 상대를 앞차로, L·R은 시간창 제약에 상대 포함), 뒤에 있으면 무시. 추가 충돌 검사(cooperative_decision_making.tex 2절)는 적용하지 않음 | `simulation.py:Planners.plan`(`peer`) | team(S와 같게 / 추가 검사 중 선택) | 미반영 |
+| 상대 차량의 길이는 그 차량의 값(`L_E`, `L_O`)을 씀(S·추가 장애물은 기존대로 `L_S`) | `simulation.py:Planners.plan` | AI-provisional | 미반영 |
+| 선택: 각 차량이 자기 feasible 후보 중 cost가 가장 낮은 것. `tie_atol` 이내 동률이면 OAP는 K ≻ R ≻ L, FCP는 C ≻ D ≻ A | `cooperation.py:select_own`, `ORDER_ALONE` | team(3안 중 선택) | 미반영 |
+| Fallback은 차량별: feasible 후보가 없는 차량만 진입(cause `no_feasible_candidate`)해 run 끝까지 유지하고, 상대는 계속 계획하며 그 차량을 비통신 차량으로 봄. 기준 차로·참조 재생성은 기존 Q8·Q9와 같음 | `simulation.py:run_independent` | team(차량별 / 함께 중 선택) | 미반영 |
+| deadline도 차량별: 계산 시간(자기 계획 + 자기 선택)이 budget을 넘은 차량만 자기 이전 궤적을 유지(다음 구간을 덮을 때)하거나 Fallback(cause `deadline`). 늦은 cycle의 선택은 "후보 없음"을 포함해 버림(V2V의 기존 규칙과 같음) | `simulation.py:run_independent` | team(차량별) / 세부는 AI-provisional | 미반영 |
+| OAP–OAP는 무통신에서 중단하지 않음(공동 규칙이 필요 없음) | `simulation.py:run_independent` | AI-provisional(A안의 귀결) | 미반영 |
+| 로그: 무통신 cycle의 `decision`은 `pair`(차량별 선택 label, 없으면 null), `own`(차량별 fallback·label·minimizers·tie_broken)만 가지며 `F`, `M`, `joint_costs`는 없음. `fallback_vehicles`, `kept_previous_vehicles`(차량별)를 추가하고 `fallback`, `kept_previous`는 "한 대라도"의 의미. Fallback 중인 차량은 `modes`에 없고 `candidates`는 빈 목록, `compute_time`은 0 | `simulation.py:run_independent`, `own_decision_record` | AI-provisional: 로그 형식 | 해당 없음 |
+| `metrics.json` summary에 `fallback_time_by_vehicle`, `fallback_cause_by_vehicle` 추가(V2V 실행에서는 두 차량이 같은 값). 무통신의 `fallback_time`·`fallback_cause`는 먼저 진입한 차량의 값. 무통신의 `selected_pair_counts`는 적용하지 않은 쪽을 `-`로 셈(예: `-,C`) | `simulation.py:summary`, `SimulationResult` | AI-provisional: 로그 형식 | 해당 없음 |
+| 그림: 차량별 Fallback을 반영하도록 헬퍼만 수정(mode 배지, 추종 후보, Fallback 참조 점선, `decisions.png`의 음영·동률 표시는 차량별). V2V 실행의 그림은 그대로. 한 차량만 이전 궤적을 유지한 cycle에서 다른 차량의 1 s 위치 표시가 유지 기간만큼 밀리는 점은 고치지 않음 | `viz.py:_flag`, `_applied_pair`, `_driven_labels`, `_mode`, `_driving`, `_fallback_spans` | AI-provisional: 표현 방식 | 해당 없음 |
+| 공통 코드 정리: 한 simulation step을 `advance`로 뽑아 V2V 루프와 함께 씀(동작 변경 없음) | `simulation.py:advance`, `tracked_positions` | AI | 해당 없음 |
+| 테스트는 새 파일에만 추가하고 기존 테스트와 기대값은 바꾸지 않음. 시계를 주입 | `tests/test_nocomm.py`(30개) | AI-provisional | 해당 없음 |
+
+검증(실행함):
+- `tests/test_nocomm.py` 30개 통과. 전체 실행은 329개 통과, 5개 실패. 실패 5개는 모두 `tests/test_simulation_loop.py`이고 이 작업 전(`feat/comm-delay` 04166f2)에도 같은 5개가 실패함: 기본 실행의 cycle 0 계산 시간이 50 ms를 넘어 `fallback_cause = deadline`이 되는 기존 문제. 시계를 고정하면 이 파일 12개 모두 통과.
+- 미리보기(저장하지 않음): `outputs/tau0.00/demoNN_…/metrics.json`의 50개 장면 설정에 `communication.enabled=false`만 더해 시계 고정으로 메모리에서 실행.
+
+| | 접촉 | Fallback(접촉 없음) | 정상 |
+|---|---|---|---|
+| 이전 무통신(등속 대역, 막힌 차량의 접촉만) | 9 | 1 | 40 |
+| 새 무통신(`enabled = false`, 모든 접촉) | 5 | 1 | 44 |
+
+- 새 방식에서 접촉한 5개(03, 07, 16, 22, 23)는 모두 막힌 차량이 차선 변경 도중 `no_feasible_candidate`로 혼자 Fallback에 들어가 S에 닿은 경우이며, 시각이 이전 무통신과 같음(03: 2.4 s Fallback, 4.14 s E–S). demo31은 0.8 s에 E만 Fallback, 접촉 없음.
+- 뒤에서 들이받히던 4개(17, 34, 43, 50)는 접촉 없이 정상 주행(뒤 차량이 앞 차량을 보고 OAP로 따라감). 대역이 멈춘 상대를 들이받던 접촉도 없음. E–O 접촉은 50개 모두 없음.
+- 위 5개의 원인(이번에 확인): 차선 변경 QP가 (a) 목표 차로 차량의 시간창이 k = 0에 걸린 상태에서 측정 p_y가 경계를 mm 단위로 넘거나(03: 1.1036 > 1.10, 07·22도 같은 형태) (b) 앞의 느린 차량이 고정 종방향 프로파일(`v_x_steady` = 30) 기준으로 k = N에 15 m 안에 들어와 종단 조건과 모순(16, 23)되어 infeasible. K는 그 전에 이미 infeasible. 같은 상태에서 p_y0만 1.10으로 바꾸면 03의 L이, `v_x_steady`만 29 이하로 바꾸면 16의 L과 23의 R이 feasible임(분석용 계산, 코드에는 반영하지 않음).
+
+하지 않은 것:
+- `outputs/nocomm/`의 50개 실행은 다시 만들지 않았고, `outputs/demo_comparison/`의 평가 스크립트(막힌 차량의 접촉만 세는 규칙, 300 m 이동을 전제한 장면 생성, `decision.pair`를 문자열로 잇는 부분)도 새 방식에 맞추지 않음.
+- 커밋하지 않음.
+
+미해결(팀 결정 필요):
+- 새 무통신으로 50개를 다시 실행해 저장할 위치(새 폴더 / `outputs/nocomm/` 덮어쓰기)와 평가 기준(이제 두 차량 모두의 접촉을 셀지, demo08 보류를 유지할지).
+- 차선 변경 QP가 infeasible이 되는 두 경우(k = 0 시간창과 측정 오차, k = N 시간창과 종단 조건)와 차선 변경 도중 Fallback의 기준 차로를 그대로 둘지. 통신 유무와 무관한 planner 쪽 문제임(지연 실행의 Fallback이 같은 원인인지는 확인하지 않음).
+
+### 무통신 50개 재실행과 평가 기준 수정 (2026-12-02)
+
+| 결정 | 위치 | 누가 | docs 반영 |
+|---|---|---|---|
+| 무통신 50개를 `communication.enabled=false`로 다시 실행해 `outputs/nocomm/demoNN_nocomm`에 저장(이전 대역 방식 폴더는 팀이 삭제). 장면은 `outputs/tau0.00/demoNN_…/metrics.json`의 설정 그대로, CLI로 하나씩(50 ms 실시간 budget) | `outputs/demo_comparison/run_nocomm.py` | team(저장 위치) / AI(스크립트) | 해당 없음 |
+| cycle 0에서 deadline을 넘겨 t = 0에 Fallback(`deadline`)이 된 demo23, demo42는 폴더를 지우고 다시 실행(두 번째 실행에서는 초과 없음). 다른 cycle의 1주기 초과는 그대로 둠 | `outputs/nocomm/demo23_nocomm`, `demo42_nocomm` | team | 해당 없음 |
+| 평가 기준 수정: 무통신에서도 E·O 양쪽의 접촉을 셈. 무통신의 상대 차량 cost는 실제 차량 궤적으로 계산(대역 계산 삭제). 등급, cost 합 비교, 허용 오차 1, demo08 보류는 그대로 | `evaluate_cost.py`, `evaluate3.py`, `evaluate50.py`(대체된 스크립트도 같은 규칙으로) | team | 미반영 |
+
+deadline 초과 원인(측정함): 평소 계산 시간은 차량당 3–10 ms, cycle 0은 첫 solve의 컴파일로 약 21–23 ms. cycle 50–64 부근의 1주기 초과는 Python 2세대 GC 정지가 계획 계산 중에 걸린 것(CLI가 torch·matplotlib를 import해 추적 객체 약 23만 개, 정지 46–155 ms; `gc.freeze()` 또는 GC를 끄면 사라짐. demo17 재실행에서 O 계획 중 46 ms 정지로 52 ms 초과를 재현). demo23·demo42의 cycle 0 초과(E 56–65 ms, O 38–39 ms)는 두 차량이 함께 약 3배 느려진 것으로 GC 정지와 모양이 다르며 원인은 확인하지 못함. 재실행 일부 구간에서 원인 측정을 같은 머신에서 동시에 돌렸음(32코어).
+
+결과(`evaluate_cost.py`, 새 무통신 대 V2V τ = 0):
+
+| | 접촉 | Fallback(접촉 없음) | 정상 |
+|---|---|---|---|
+| V2V τ = 0 | 0 | 2 (10, 31) | 48 |
+| 무통신 | 5 (03, 07, 16, 22, 23) | 1 (31) | 44 |
+
+| 판정 | V2V 우세 | 무통신 우세 | 같음 | 보류 |
+|---|---|---|---|---|
+| 새 무통신 | 34 (접촉 5, cost 29) | 11 (Fallback 1, cost 10) | 4 | 1 |
+| 이전 무통신(대역, 참고) | 23 (접촉 9, cost 14) | 9 (Fallback 1, cost 8) | 17 | 1 |
+
+- 무통신 우세 11개: demo10(V2V만 Fallback), demo31(둘 다 Fallback이지만 V2V에서는 O도 함께 멈춰 cost가 큼), demo38(cost 차 774), 나머지 8개는 cost 차 3.6–74.
+- cost로 V2V가 이긴 29개 중 14개는 차이가 164–192로 몰려 있음. 확인한 3개(12, 13, 37)는 같은 형태: 무통신에서는 막힌 차량이 차선 변경 뒤 앞의 상대 차량을 비통신 차량으로 보아 OAP가 되고 다시 선호 차로로 돌아가는 두 번째 차선 변경을 함(slack·가속도 항 약 +200, 차로 항 −36). V2V에서는 앞차가 통신 차량이라 FCP가 되어 차선 변경 후보가 없음(demo08 보류 사유와 같은 현상).
+- cost로 갈린 판정 중 10개는 차이가 25 미만(3.6–22.5).
+- 팀 승인으로 `verdicts_cost.csv`, `compare_tau0.05.md`, `compare_tau0.05_phase_zero.md`, `verdicts_tau0.05.csv`, `verdicts_tau0.05_phase_zero.csv`를 새 무통신·새 기준의 결과로 덮어씀. `verdicts.csv`(대체된 종료 차로 기준, `evaluate50.py`)는 이전 결과 그대로 둠.
+
+τ = 0.05 3종 비교 다시 실행(`evaluate3.py`, V2V 실행은 기존 `outputs/tau0.00/`, `outputs/tau0.05/` 그대로):
+
+| 비교 | 위상 | 앞쪽 우세 | 뒤쪽 우세 | 같음 | 보류 |
+|---|---|---|---|---|---|
+| τ = 0 대 무통신 | (둘 다 τ = 0) | 34 (접촉 5, cost 29) | 11 (Fallback 1, cost 10) | 4 | 1 |
+| τ = 0.05 대 무통신 | 전환 시각 | 30 (접촉 5, cost 25) | 17 (접촉 3, Fallback 1, cost 13) | 2 | 1 |
+| τ = 0.05 대 무통신 | k·h | 42 (접촉 5, cost 37) | 7 (접촉 3, Fallback 1, cost 3) | 0 | 1 |
+| τ = 0.05 대 τ = 0 | 전환 시각 | 23 (cost) | 17 (접촉 3, Fallback 1, cost 13) | 10 | 없음 |
+| τ = 0.05 대 τ = 0 | k·h | 45 (cost) | 5 (접촉 3, Fallback 1, cost 1) | 0 | 없음 |
+
+- 무통신에서 접촉한 5개(03, 07, 16, 22, 23)는 τ = 0.05에서 모두 정상. τ = 0.05에서 등급이 내려간 4개(02, 10, 13: 접촉, 37: Fallback)는 무통신에서 모두 정상.
+- τ = 0.05 대 τ = 0 비교는 무통신과 무관해 이전 결과와 같음.
+
+### "같음" 허용 오차 1 → 5 (2026-12-02)
+
+| 결정 | 위치 | 누가 | docs 반영 |
+|---|---|---|---|
+| 실현 cost 합(E + O) 차이가 5 미만이면 "같음"(이전 1). 이유: 정상 주행의 cost 합은 보통 약 −750(V2V τ = 0 정상 48개 중앙값 −746)이고, τ = 0.05 대 τ = 0에서 τ = 0.05가 cost로 이긴 23개 중 21개가 차이 1.0–1.7로 사실상 같은 주행이었음. 앞의 "허용 오차 1"(2026-11-30) 결정을 대체 | `outputs/demo_comparison/evaluate_cost.py:SAME_TOL`, `evaluate3.py:SAME_TOL` | team | 미반영 |
+
+같은 기준 파일(`verdicts_cost.csv`, `verdicts_tau0.05*.csv`, `compare_tau0.05*.md`)을 다시 만들어 덮어씀. 결과:
+
+| 비교 | 위상 | 앞쪽 우세 | 뒤쪽 우세 | 같음 | 보류 |
+|---|---|---|---|---|---|
+| τ = 0 대 무통신 | (둘 다 τ = 0) | 34 (접촉 5, cost 29) | 10 (Fallback 1, cost 9) | 5 | 1 |
+| τ = 0.05 대 무통신 | 전환 시각 | 30 (접촉 5, cost 25) | 14 (접촉 3, Fallback 1, cost 10) | 5 | 1 |
+| τ = 0.05 대 무통신 | k·h | 42 (접촉 5, cost 37) | 7 (접촉 3, Fallback 1, cost 3) | 0 | 1 |
+| τ = 0.05 대 τ = 0 | 전환 시각 | 1 (cost) | 10 (접촉 3, Fallback 1, cost 6) | 39 | 없음 |
+| τ = 0.05 대 τ = 0 | k·h | 45 (cost) | 5 (접촉 3, Fallback 1, cost 1) | 0 | 없음 |
+
+- k·h 샘플은 지연 실행의 가속도 항을 전환 사이에서 샘플해 cost가 약 70–76 낮게 나옴(τ = 0 실행을 0.05 s 밀어 샘플하면 demo04·11·25에서 71–76 낮아짐을 확인). 허용 오차를 바꿔도 이 착시는 남음.
+
+### 실현 cost의 가속도 계산: 0.1 s 이동 차분 (2026-12-02)
+
+| 결정 | 위치 | 누가 | docs 반영 |
+|---|---|---|---|
+| 실현 cost의 가속도·slack 항은 모든 simulation step i에서 시작하는 h 간격 차분 a_i = (v_{i+h} − v_i)/h로 구하고 합에 dt/h를 곱함. 진행·차로 항은 그대로(실행 전체). 위상(k·h / 전환 시각)을 고르지 않으므로 `evaluate3.py --phase` 옵션을 없앰. 앞의 "전환 시각 샘플 기본값"(AI-provisional)을 대체 | `outputs/demo_comparison/evaluate_cost.py`, `evaluate3.py`, `compare_all.py` | team(A안) | 미반영 |
+| 기각한 방식: 0.01 s 차분(전체 기록). 운동학적 자전거 모델에서는 조향이 바뀌는 step에 중심 속도 v_y가 계단처럼 바뀌어 한 step 횡가속도가 최대 약 18 m/s²로 잡힘(demo12 O, step 330, 조향 변화 −0.0105 rad). 이 값이 slack 항에 들어가 정상 주행 cost 중앙값이 −746에서 −515로 바뀜. 잠시 이 방식으로 결과 파일을 만들었으나 A안으로 다시 만듦 | — | team(A 선택) / 원인 확인은 AI | 해당 없음 |
+| 네 조건(무통신, τ = 0, 0.05, 0.1) 비교표: 조건별 등급 수, 쌍별 판정(등급 → cost, 같음 5 미만, 무통신 비교에서 demo08 보류), 정상이 아닌 장면, 장면별 cost와 판정 | `outputs/demo_comparison/compare_all.py` → `compare_all.md` | AI-provisional(표 구성) | 해당 없음 |
+
+A안으로 다시 만든 파일: `verdicts_cost.csv`, `verdicts_tau0.05.csv`, `compare_tau0.05.md`, `compare_all.md`. `compare_tau0.05_phase_zero.md`, `verdicts_tau0.05_phase_zero.csv`는 없어진 k·h 방식의 이전 결과로 남아 있음(삭제는 팀 확인 필요).
+
+결과(`compare_all.md`): 정상 주행 cost 중앙값 무통신 −714, τ = 0 −808, τ = 0.05 −808, τ = 0.1 −809.
+
+| 비교 | 앞쪽 우세 | 뒤쪽 우세 | 같음 | 보류 |
+|---|---|---|---|---|
+| τ = 0 대 무통신 | 34 (접촉 5, cost 29) | 10 (Fallback 1, cost 9) | 5 | 1 |
+| τ = 0.05 대 무통신 | 30 (접촉 5, cost 25) | 14 (접촉 3, Fallback 1, cost 10) | 5 | 1 |
+| τ = 0.1 대 무통신 | 31 (접촉 5, cost 26) | 12 (접촉 2, cost 10) | 6 | 1 |
+| τ = 0.05 대 τ = 0 | 0 | 13 (접촉 3, Fallback 1, cost 9) | 37 | 없음 |
+| τ = 0.1 대 τ = 0 | 1 (cost 1) | 14 (접촉 2, cost 12) | 35 | 없음 |
+
+`evaluate_cost.py`, `evaluate3.py`의 τ = 0.05 결과와 `compare_all.py`의 같은 비교가 일치함을 확인.
+
+## 통신 지연 처리 결정과 무통신만 남긴 정리 (2026-12-03)
+
+요청: 팀이 통신 지연 τ의 처리 방식을 정함. τ < h(= 0.1 s)이면 다음 cycle 재계획 전에 상대 차량 정보가 도착하므로 계획 시간 여유가 줄어드는 것 외에는 문제가 없고, τ > h이면 상대를 비통신 차량으로 취급함. 이에 따라 `feat/comm-delay`의 τ 지연 모델은 쓰지 않고, `feat/nocomm-baseline` 0718702의 무통신 실행만 origin/main(a21db93)에서 분기한 `feat/nocomm`에 옮김. 위 "통신 지연 τ 추가"(2026-12-01)부터의 항목은 이력으로 그대로 둠.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| τ > h는 비통신 차량 취급. τ가 상수이면 모든 cycle이 늦으므로 run 전체를 `communication.enabled = false`로 실행하는 것과 같음 | `simulation.py:run_independent` | team | 미반영 |
+| config는 `[communication] enabled`만 둠. `tau` 키와 "`enabled = false`이면 `tau = 0`" 검사를 없앰(`tau`를 주면 알 수 없는 키로 ValueError). 앞의 `[communication] tau` 추가(2026-12-01)와 `enabled` 항목의 tau 조건(2026-12-02)을 대체 | `config.py:CommunicationConfig`, `configs/v3.toml` | team(1번 A안) | 미반영 |
+| τ < h에서 줄어드는 계산 시간 여유는 모델링하지 않음. deadline 비교는 docs대로 계산 시간(계획 + 선택)만 `planner.time_budget`과 비교 | `simulation.py:run_simulation`, `run_independent` | team(2번 A안) | 해당 없음(docs 그대로) |
+| τ 지연 모델(`predict_start`, `cruise_trajectory`, 전환 시각 t_m + τ, `cycles.json`의 `t_effective`)과 `tests/test_comm_delay.py`는 옮기지 않음 | — | team | 해당 없음 |
+| `tests/test_nocomm.py`의 τ 관련 검사 수정: "무통신에서 τ > 0 거부"를 "`communication.tau` 키 거부"로 바꾸고, `t_effective` 확인 줄을 빼고, 저장된 config 기대값을 `{"enabled": false}`로 바꿈 | `tests/test_nocomm.py` | AI(사용자 승인) | 해당 없음 |
+
+검증(실행함):
+- 전체 테스트 301개 통과(`tests/test_nocomm.py` 30개 포함).
+- 시계를 고정(`clock = 0`)하고 세 장면(기본, `scene.D_obs=20.0 scene.T_sim=3.0`, `randomization.seed=7`)을 실행해 비교. V2V(`enabled = true`)는 origin/main 코드와 `steps` 배열, `planned`, 후보 경로, `cycles`, summary가 모두 같음. 무통신(`enabled = false`)은 0718702 코드와 `t_effective`를 빼고 모두 같음.
+
+하지 않은 것:
+- `outputs/tau0.05`, `outputs/tau0.10`과 `outputs/demo_comparison/`의 τ 비교 스크립트·결과는 그대로 둠(git 밖, 삭제는 팀 결정).
+- `feat/comm-delay`, `feat/nocomm-baseline` 브랜치는 그대로 둠(참고용).

@@ -176,8 +176,15 @@ def _point(ax, x, y, color, label):
                 color=INK, fontsize=8, zorder=6)
 
 
-def _fallback_spans(ax, cycles, h):
-    starts = [c["t"] for c in cycles if c["fallback"]]
+def _flag(cycle, key, name):
+    """State of one vehicle in a cycle, ``key`` "fallback" or "kept_previous": its own in a run
+    without communication, otherwise the state shared by the pair."""
+    return cycle.get(f"{key}_vehicles", {}).get(name, bool(cycle.get(key)))
+
+
+def _fallback_spans(ax, cycles, h, name=None):
+    """Shade from the first Fallback cycle on: of vehicle ``name``, or of either vehicle."""
+    starts = [c["t"] for c in cycles if (c["fallback"] if name is None else _flag(c, "fallback", name))]
     if starts:
         ax.axvspan(starts[0], cycles[-1]["t"] + h, color=GRID, alpha=0.6, zorder=0)
 
@@ -264,7 +271,7 @@ def render_decisions(out: Path):
     with _style():
         fig, axes = plt.subplots(2, 1, figsize=(10, 4.6), sharex=True)
         for ax, (i, name) in zip(axes, enumerate(("E", "O"))):
-            _fallback_spans(ax, cycles, h)
+            _fallback_spans(ax, cycles, h, name)
             # A cycle that kept the previous pair still drives that pair.
             labels = _driven_labels(cycles, i)
             modes = [c.get("modes", {}).get(name) for c in cycles]
@@ -278,7 +285,8 @@ def render_decisions(out: Path):
                             color=COLORS[name], alpha=1.0 if modes[k] == "OAP" else 0.55,
                             edgecolor=SURFACE, linewidth=1.0)
                 k = end + 1
-            ties = [k for k, c in enumerate(cycles) if c.get("decision", {}).get("tie_broken")]
+            ties = [k for k, c in enumerate(cycles)
+                    if c.get("decision", {}).get("own", {}).get(name, c.get("decision", {})).get("tie_broken")]
             for k in ties:
                 ax.plot(t[k] + h / 2, -0.8, "v", color=INK, markersize=5)
             ax.set_yticks(range(len(LABELS)), LABELS)
@@ -356,11 +364,11 @@ def _panel_title(ax, title, notes, alert=None):
 
 
 def _applied_pair(cycle):
-    """The pair selected in this cycle, or None if none was applied (Fallback or a missed
-    deadline, where the computed decision is discarded)."""
-    if cycle["fallback"] or cycle.get("kept_previous"):
-        return None
-    return cycle.get("decision", {}).get("pair")
+    """Labels (E, O) selected and applied in this cycle; None for a vehicle that applied none
+    (Fallback or a missed deadline, where the computed decision is discarded)."""
+    pair = cycle.get("decision", {}).get("pair") or (None, None)
+    return tuple(None if _flag(cycle, "fallback", name) or _flag(cycle, "kept_previous", name) else label
+                 for name, label in zip(("E", "O"), pair))
 
 
 def _driven_labels(cycles, j):
@@ -368,15 +376,14 @@ def _driven_labels(cycles, j):
     in that cycle, the previous one where the previous pair was kept, None in Fallback."""
     labels, previous = [], None
     for cycle in cycles:
-        pair = _applied_pair(cycle)
-        previous = previous if cycle.get("kept_previous") else (pair[j] if pair else None)
+        previous = previous if _flag(cycle, "kept_previous", ("E", "O")[j]) else _applied_pair(cycle)[j]
         labels.append(previous)
     return labels
 
 
 def _mode(cycle, name):
     """Planning mode of a vehicle in a cycle: FCP or OAP, or Fallback once the pair is in it."""
-    return FALLBACK if cycle["fallback"] else cycle.get("modes", {}).get(name, "")
+    return FALLBACK if _flag(cycle, "fallback", name) else cycle.get("modes", {}).get(name, "")
 
 
 def _badge(mode, name, pad):
@@ -396,7 +403,7 @@ def _driving(cycle, mode, label):
     """What a vehicle does in a cycle, in words: its mode, then the candidate it drives
     (``label``; the kept one in a cycle that keeps the previous pair, none in Fallback)."""
     text = MODE_NAMES.get(mode, "")
-    if cycle["fallback"] or label is None:
+    if mode == FALLBACK or label is None:
         return text
     return f"{text}  \N{RIGHTWARDS ARROW}  {label} {CANDIDATE_NAMES.get(label, '')}"
 
@@ -549,7 +556,7 @@ def _header(ax, width, rows, cycle, speeds, driven):
     top = (rows - 1) * COST_ROW + HEADER_ROW / 2
     ax.text(0, top, f"t = {cycle['t']:.1f} s", color=INK, fontsize=ANIM_TIME, weight="bold",
             va="center_baseline")
-    pair = _applied_pair(cycle) or (None, None)
+    pair = _applied_pair(cycle)
     if rows > 1 and "candidates" in cycle:
         ax.text(0, COST_ROW / 2, "candidate cost", color=MUTED, fontsize=ANIM_SMALL,
                 va="center_baseline")
@@ -722,14 +729,13 @@ def render_candidates_gif(out: Path, fps: int = 10):
             ax.plot(s_path, np.full_like(s_path, s_y), zorder=2, **_stroke(prediction, mark))
             ax.plot(s_path[-1], s_y, color=COLORS["S"], zorder=3,
                     **(end if mark else {**end, "markersize": end["markersize"] * STRIP_LINE}))
-        applied = _applied_pair(cycle)
-        pair = applied or (None, None)
+        pair = _applied_pair(cycle)
         labels = []
         names = ("E", "O")
         ranks = np.argsort(np.argsort([steps[name][i, 0] for name in names]))   # 0: rear vehicle
         for j, name in enumerate(names):
             color, lift = COLORS[name], LAYER * ranks[j]
-            if not applied:
+            if pair[j] is None:
                 ax.plot(*steps["planned"][k, j].T, color=color, zorder=3 + lift, **_stroke(reference, mark))
             if mark:
                 mark(steps["planned"][k, j], color)

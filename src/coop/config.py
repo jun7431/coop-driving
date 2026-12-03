@@ -247,9 +247,21 @@ class CostConfig:
         _nonnegative("cost", self, ("w_l", "T_term"))
 
 
+@dataclass(frozen=True)
+class CommunicationConfig:
+    """Team extension, not in docs/: enabled = false runs without V2V. Nothing is
+    exchanged and each vehicle selects its own candidate (simulation.run_independent).
+    enabled = true is the delay-free V2V of docs/."""
+    enabled: bool
+
+    def __post_init__(self):
+        _check_types("communication", self)
+
+
 _TABLES = {
     "scene": SceneConfig,
     "randomization": RandomizationConfig,
+    "communication": CommunicationConfig,
     "planner": PlannerConfig,
     "selection": SelectionConfig,
     "solver": SolverConfig,
@@ -263,6 +275,7 @@ _TABLES = {
 class Config:
     scene: SceneConfig
     randomization: RandomizationConfig
+    communication: CommunicationConfig
     planner: PlannerConfig
     selection: SelectionConfig
     solver: SolverConfig

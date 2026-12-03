@@ -15,7 +15,7 @@
 | OAP | 좌·우 차선 변경 L/R (QP), 차로 유지 K (SOCP) | `planners/lane_change.py`, `planners/lane_keeping.py` |
 | 선택 | 9쌍 충돌 판정, 최소 합산 비용, 동점 규칙, 가능한 쌍이 없으면 Fallback | `cooperation.py` |
 | 추종 | pure pursuit + feedforward/PD | `control.py` |
-| 폐루프 | 0.1 s마다 측정 상태에서 다시 계획, 15 s 실행 | `simulation.py` |
+| 폐루프 | 0.1 s마다 측정 상태에서 다시 계획, 12 s 실행 | `simulation.py` |
 
 QP/SOCP는 cvxpy(기본 solver Clarabel)로 풉니다.
 
@@ -36,7 +36,7 @@ uv run --locked --extra dev python -m pytest -q
 ## 실행
 
 ```bash
-uv run --locked coop simulate --out outputs/run1          # 기본 장면 15 s
+uv run --locked coop simulate --out outputs/run1          # 기본 장면 12 s
 uv run --locked coop simulate --gif --out outputs/run2    # 애니메이션 포함
 ```
 

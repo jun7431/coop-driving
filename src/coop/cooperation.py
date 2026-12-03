@@ -16,6 +16,9 @@ ORDER_OAP = ("K", "R", "L")
 ORDER_FCP_WITH_OAP = ("D", "C", "A")
 ORDER_FRONT = ("C", "A", "D")
 ORDER_REAR = ("C", "D", "A")
+# Cycle without communication (simulation.tex Sec. 1, Select): order of a vehicle that
+# selects alone, among its own minimum-cost candidates.
+ORDER_ALONE = {Mode.OAP: ("K", "R", "L"), Mode.FCP: ("C", "D", "A")}
 
 
 class UnsupportedSelection(ValueError):
@@ -47,6 +50,15 @@ class Decision:
     feasible_pairs: tuple[tuple[str, str], ...]  # the set F
     joint_costs: dict = field(default_factory=dict)
     minimizers: tuple[tuple[str, str], ...] = ()  # the set M
+    tie_broken: bool = False
+
+
+@dataclass(frozen=True)
+class OwnDecision:
+    """Selection of one vehicle without communication (simulation.tex Sec. 1, Select)."""
+    fallback: bool
+    label: str | None
+    minimizers: tuple[str, ...] = ()
     tie_broken: bool = False
 
 
@@ -112,3 +124,18 @@ def select_pair(E: VehiclePlan, O: VehiclePlan, config: SelectionConfig) -> Deci
     if len(minimizers) == 1:
         return Decision(False, minimizers[0], tuple(pairs), joint, minimizers)
     return Decision(False, break_tie(minimizers, E, O), tuple(pairs), joint, minimizers, True)
+
+
+def select_own(plan: VehiclePlan, config: SelectionConfig) -> OwnDecision:
+    """Cycle without communication (simulation.tex Sec. 1, Select): a vehicle selects its
+    own feasible candidate of lowest cost; ties within tie_atol follow ORDER_ALONE. With no
+    feasible candidate this vehicle alone enters Fallback Mode."""
+    cands = plan.feasible()
+    if not cands:
+        return OwnDecision(True, None)
+    j_min = min(c.cost for c in cands.values())
+    minimizers = tuple(label for label in sorted(cands) if cands[label].cost - j_min <= config.tie_atol)
+    if len(minimizers) == 1:
+        return OwnDecision(False, minimizers[0], minimizers)
+    order = ORDER_ALONE[plan.mode]
+    return OwnDecision(False, min(minimizers, key=order.index), minimizers, True)

@@ -253,9 +253,26 @@ class CostConfig:
         _nonnegative("cost", self, ("w_l", "T_term"))
 
 
+@dataclass(frozen=True)
+class CommunicationConfig:
+    """simulation.tex Sec. 1 (T_on, T_off): from t = 0 the vehicles communicate for on_time (the
+    delay-free V2V of docs/), then not at all for off_time, and so on to the end of the run
+    (simulation.communicating). off_time = 0 is the run of docs/, on_time = 0 a run without
+    communication."""
+    on_time: float
+    off_time: float
+
+    def __post_init__(self):
+        _check_types("communication", self)
+        _nonnegative("communication", self, ("on_time", "off_time"))
+        _require(self.on_time + self.off_time > 0,
+                 "communication.on_time and communication.off_time must not both be zero")
+
+
 _TABLES = {
     "scene": SceneConfig,
     "randomization": RandomizationConfig,
+    "communication": CommunicationConfig,
     "planner": PlannerConfig,
     "selection": SelectionConfig,
     "solver": SolverConfig,
@@ -269,6 +286,7 @@ _TABLES = {
 class Config:
     scene: SceneConfig
     randomization: RandomizationConfig
+    communication: CommunicationConfig
     planner: PlannerConfig
     selection: SelectionConfig
     solver: SolverConfig
@@ -283,6 +301,11 @@ class Config:
                  "planner.h must be an integer multiple of scene.dt_sim")
         _require(self.planner.a_x_max <= self.controller.accel_scale,
                  "planner.a_x_max must not exceed controller.accel_scale (controller.tex Sec. 4)")
+        # Team: the communication state changes only at the start of a planning cycle.
+        for name in ("on_time", "off_time"):
+            cycles = getattr(self.communication, name) / self.planner.h
+            _require(math.isclose(cycles, round(cycles), rel_tol=1e-9, abs_tol=1e-9),
+                     f"communication.{name} must be an integer multiple of planner.h")
 
     def to_dict(self) -> dict:
         values = asdict(self)

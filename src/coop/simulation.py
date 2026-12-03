@@ -3,6 +3,10 @@
 Every planning period h the vehicles plan from the selected initial state (step 3), select a pair
 (or enter Fallback), and the controller tracks the selected trajectories for
 h / dt_sim simulation steps. Contact and road departure are recorded only.
+
+Communication (simulation.tex Sec. 1; communication.on_time, communication.off_time): in a cycle
+without communication nothing is exchanged and each vehicle selects for itself; see
+communicating and plan_alone.
 """
 from __future__ import annotations
 
@@ -15,7 +19,14 @@ import numpy as np
 
 from .config import Config
 from .control import TimedTrajectory, control
-from .cooperation import Decision, VehiclePlan, fallback_trajectory, select_pair
+from .cooperation import (
+    Decision,
+    OwnDecision,
+    VehiclePlan,
+    fallback_trajectory,
+    select_own,
+    select_pair,
+)
 from .planners.common import Candidate, Obstacle
 from .planners.fcp import FcpPlanner
 from .planners.lane_change import LaneChangePlanner
@@ -85,16 +96,25 @@ class SimulationResult:
     steps: StepLog
     cycles: list
     fallback_time: float | None
-    wall_time: float
+    wall_time: float           # real seconds the run took; recorded only
     planned: np.ndarray        # (cycles, vehicle E/O, k = 0..N, (p_x, p_y)) tracked in each cycle
     candidates: np.ndarray     # (cycles, vehicle E/O, candidate slot, k = 0..N, (p_x, p_y)); NaN if
                                # the slot is unused, infeasible or the cycle is in Fallback. Slot order
                                # follows cycles.json "candidates".
-    fallback_cause: str | None = None  # "no_feasible_pair" or "deadline"
+    fallback_cause: str | None = None  # of the first vehicle to enter, as fallback_time
+    # {vehicle: time or None} and {vehicle: cause or None}. Both vehicles enter together in a
+    # cycle with communication ("no_feasible_pair" or "deadline"); otherwise each enters on
+    # its own (team extension: "no_feasible_candidate" or "deadline").
+    fallback_times: dict | None = None
+    fallback_causes: dict | None = None
 
 
 def astuple_state(state: VehicleState) -> tuple:
     return (state.p_x, state.p_y, state.psi, state.v)
+
+
+def other_vehicle(name: str) -> str:
+    return VEHICLES[1 - VEHICLES.index(name)]
 
 
 def leading_obstacle(vehicle: VehicleState, obstacles, config: Config) -> ObstacleState:
@@ -139,11 +159,21 @@ class Planners:
         self.lk = LaneKeepingPlanner(config)
 
     def plan(self, name: str, state: VehicleState, obstacles,
-             initial: dict[str, float] | None = None) -> tuple[Mode, list[Candidate]]:
+             initial: dict[str, float] | None = None,
+             peer: VehicleState | None = None) -> tuple[Mode, list[Candidate]]:
         """Step 3 of simulation.tex: every candidate starts from ``initial`` (select_initial_state;
         the measured centre position and velocity if omitted). Mode, current lane and the
-        leading obstacle come from the measured ``state`` (steps 1-2, team 2026-12-03)."""
+        leading obstacle come from the measured ``state`` (steps 1-2, team 2026-12-03).
+
+        ``peer`` (team extension: a cycle without communication) is the measured state of
+        the other vehicle, treated like a non-communicating vehicle: constant measured v_x,
+        staying in its current lane, with its own length."""
         scene = self.config.scene
+        lengths = {id(o): scene.L_S for o in obstacles}
+        if peer is not None:
+            seen = ObstacleState(peer.p_x, peer.p_y, peer.v_x)
+            lengths[id(seen)] = getattr(scene, f"L_{other_vehicle(name)}")
+            obstacles = (*obstacles, seen)
         if initial is None:
             initial = {"p_x": state.p_x, "v_x": state.v_x, "p_y": state.p_y, "v_y": state.v_y}
         p_x0, v_x0, p_y0, v_y0 = (initial[q] for q in STATE_KEYS)
@@ -155,9 +185,10 @@ class Planners:
         length = getattr(scene, f"L_{name}")
         # Team Q11: every non-communicating vehicle; the LC planner keeps those in the
         # current and target lanes (ocp_lane_change.tex Sec. 1).
-        others = [Obstacle(o.p_x, o.p_y, o.v_x, scene.L_S) for o in obstacles]
+        others = [Obstacle(o.p_x, o.p_y, o.v_x, lengths[id(o)]) for o in obstacles]
         lead = leading_obstacle(state, obstacles, self.config)
-        keep = self.lk.plan(p_x0, v_x0, p_cen, p_des, Obstacle(lead.p_x, lead.p_y, lead.v_x, scene.L_S))
+        keep = self.lk.plan(p_x0, v_x0, p_cen, p_des,
+                            Obstacle(lead.p_x, lead.p_y, lead.v_x, lengths[id(lead)]))
         return mode, [*self.lc.plan(p_x0, v_x0, p_y0, v_y0, p_des, length, others,
                                     lane_p_y=state.p_y), keep]
 
@@ -186,106 +217,234 @@ def decision_record(d: Decision) -> dict:
             "joint_costs": {f"{i},{j}": cost for (i, j), cost in d.joint_costs.items()}}
 
 
-def covers_next_period(timed: dict[str, TimedTrajectory] | None, t_m: float, P) -> bool:
-    """Team 3-a: a kept trajectory must still define the reference over [t_m, t_m + h]
-    (controller.tex: t0 <= t <= t0 + N h). Compared in whole planning periods."""
-    if timed is None:
-        return False
-    first = next(iter(timed.values())).t0
-    return round((t_m - first) / P.h) + 1 <= P.N
+def own_decision_record(decisions: dict[str, OwnDecision]) -> dict:
+    """Without communication: "pair" holds the label each vehicle selected for itself (None
+    if it has no feasible candidate or is in Fallback); "own" the selection per vehicle."""
+    return {"fallback": any(d.fallback for d in decisions.values()),
+            "pair": [decisions[n].label if n in decisions else None for n in VEHICLES],
+            "tie_broken": any(d.tie_broken for d in decisions.values()),
+            "own": {n: {"fallback": d.fallback, "label": d.label, "minimizers": list(d.minimizers),
+                        "tie_broken": d.tie_broken} for n, d in decisions.items()}}
 
 
-def run_simulation(config: Config, clock=wallclock.perf_counter) -> SimulationResult:
-    """``clock`` returns seconds; it measures each vehicle's planning and selection time
-    against planner.time_budget (system_overview.tex, Execution and replanning)."""
+def tracked_positions(active: dict[str, TimedTrajectory]) -> list[np.ndarray]:
+    return [np.column_stack((active[n].trajectory.p_x, active[n].trajectory.p_y)) for n in VEHICLES]
+
+
+def advance(world: WorldState, t: float, step: int, active: dict[str, TimedTrajectory],
+            config: Config, log: StepLog) -> WorldState:
+    """One simulation step from time t to step * dt_sim: both vehicles track their
+    trajectories in effect, the non-communicating vehicles move at constant velocity."""
+    scene = config.scene
+    raw, clipped, nxt = [], [], {}
+    for n in VEHICLES:
+        state = getattr(world, n)
+        command = control(state, t, active[n], config.controller, config.vehicle)
+        a, delta = command.u
+        raw.append((command.a, command.delta))
+        clipped.append((float(a), float(delta)))
+        nxt[n] = step_vehicle(state, float(a), float(delta), scene.dt_sim, scene.v_max, config.vehicle)
+    world = WorldState(round(step * scene.dt_sim, 12), nxt["E"], nxt["O"],
+                       step_obstacle(world.S, scene.dt_sim),
+                       tuple(step_obstacle(o, scene.dt_sim) for o in world.extras))
+    log.command_raw.append(raw)
+    log.command_clipped.append(clipped)
+    log.record_state(world, config)
+    return world
+
+
+def covers_next_period(timed: dict[str, TimedTrajectory], names, t_m: float, P) -> bool:
+    """Team 3-a: the kept trajectory of every vehicle in ``names`` must still define the
+    reference over [t_m, t_m + h] (controller.tex: t0 <= t <= t0 + N h). Compared in whole
+    planning periods."""
+    return all(n in timed and round((t_m - timed[n].t0) / P.h) + 1 <= P.N for n in names)
+
+
+def communicating(m: int, config: Config) -> bool:
+    """simulation.tex Sec. 1, Communication: whether the vehicles communicate in planning cycle m.
+    From cycle 0, communication.on_time with V2V, then off_time without, repeated."""
+    h = config.planner.h
+    n_on, n_off = round(config.communication.on_time / h), round(config.communication.off_time / h)
+    return m % (n_on + n_off) < n_on
+
+
+def vehicle_plan(name: str, mode: Mode, state: VehicleState, cands, scene) -> VehiclePlan:
+    return VehiclePlan(name, mode, state.p_x, getattr(scene, f"L_{name}"),
+                       getattr(scene, f"W_{name}"), tuple(cands))
+
+
+def plan_jointly(planners: Planners, states: dict, obstacles, timed: dict, t_m: float,
+                 config: Config, clock) -> tuple[dict, dict, dict]:
+    """A cycle with communication (steps 2-4 of simulation.tex): both vehicles plan, exchange
+    their candidates and select a pair.
+
+    Returns the plans, the cycle record fields and {vehicle: cause} for the vehicles that
+    enter Fallback Mode; a pair selected on time replaces the trajectories in ``timed``."""
+    P = config.planner
+    plans, plan_time, start = {}, {}, {}
+    for name in VEHICLES:
+        begin = clock()
+        start[name] = select_initial_state(states[name], timed.get(name), t_m, P)
+        mode, cands = planners.plan(name, states[name], obstacles, initial=start[name][0])
+        plan_time[name] = clock() - begin
+        plans[name] = vehicle_plan(name, mode, states[name], cands, config.scene)
+    begin = clock()
+    decision = select_pair(plans["E"], plans["O"], config.selection)
+    select_time = clock() - begin
+    # Team 5-a: each vehicle's own planning time plus the joint selection time.
+    compute = {n: plan_time[n] + select_time for n in VEHICLES}
+    missed = {n: compute[n] > P.time_budget for n in VEHICLES}
+    kept, cause = False, None
+    if any(missed.values()):
+        # Team 2-a: if either vehicle misses the deadline, both keep their previous
+        # trajectories, each with its own t0 (team Step-5 a). These are the previous pair, or
+        # what each vehicle selected for itself if the last cycle had no communication (team).
+        # Team 3-a: Fallback if a vehicle has none, or its horizon has run out.
+        kept = covers_next_period(timed, VEHICLES, t_m, P)
+        cause = None if kept else "deadline"
+    elif decision.fallback:
+        cause = "no_feasible_pair"
+    else:
+        for name, label in zip(VEHICLES, decision.pair):
+            chosen = next(c for c in plans[name].candidates if c.label == label)
+            timed[name] = TimedTrajectory(t_m, chosen.trajectory)
+    fields = {"initial_state": {n: {"value": start[n][0], "source": start[n][1]} for n in VEHICLES},
+              "decision": decision_record(decision), "compute_time": compute,
+              "deadline_missed": missed, "kept_previous": kept,
+              "kept_previous_vehicles": dict.fromkeys(VEHICLES, kept)}
+    return plans, fields, {} if cause is None else dict.fromkeys(VEHICLES, cause)
+
+
+def plan_alone(planners: Planners, names, states: dict, obstacles, timed: dict, t_m: float,
+               config: Config, clock) -> tuple[dict, dict, dict]:
+    """simulation.tex Sec. 1 (details: notes/decisions_log.md): a cycle without communication,
+    or one in which the other vehicle is in Fallback Mode. No V2V exchange, no joint selection.
+
+    Each vehicle in ``names`` plans from its selected initial state (select_initial_state, with
+    its own last selected trajectory; team 2026-12-03), with the other vehicle seen as a
+    non-communicating vehicle (Planners.plan ``peer``), and selects its own candidate
+    (select_own). Fallback Mode and the deadline rule apply per vehicle: a vehicle with no
+    feasible candidate, or late with no previous trajectory left, enters Fallback alone.
+    OAP-OAP needs no joint rule here. Returns as plan_jointly."""
+    P = config.planner
+    plans, decisions, compute, missed, kept, entering, start = {}, {}, {}, {}, {}, {}, {}
+    for name in names:
+        begin = clock()
+        start[name] = select_initial_state(states[name], timed.get(name), t_m, P)
+        mode, cands = planners.plan(name, states[name], obstacles, initial=start[name][0],
+                                    peer=states[other_vehicle(name)])
+        plans[name] = vehicle_plan(name, mode, states[name], cands, config.scene)
+        decisions[name] = select_own(plans[name], config.selection)
+        compute[name] = clock() - begin
+        missed[name] = compute[name] > P.time_budget
+        if missed[name]:
+            # As team 2-a and 3-a, for this vehicle alone: keep its previous trajectory
+            # while it covers the next period, otherwise Fallback.
+            kept[name] = covers_next_period(timed, (name,), t_m, P)
+            if not kept[name]:
+                entering[name] = "deadline"
+        elif decisions[name].fallback:
+            entering[name] = "no_feasible_candidate"
+        else:
+            chosen = next(c for c in cands if c.label == decisions[name].label)
+            timed[name] = TimedTrajectory(t_m, chosen.trajectory)
+    fields = {"initial_state": {n: {"value": start[n][0], "source": start[n][1]} for n in start},
+              "decision": own_decision_record(decisions),
+              "compute_time": {n: compute.get(n, 0.0) for n in VEHICLES},
+              "deadline_missed": {n: missed.get(n, False) for n in VEHICLES},
+              "kept_previous": any(kept.values()),
+              "kept_previous_vehicles": {n: kept.get(n, False) for n in VEHICLES}}
+    return plans, fields, entering
+
+
+def instant() -> float:
+    """Default clock of run_simulation: simulated time in which planning and selection take
+    no time (team, 2026-12-03). A run then does not depend on the machine or its load."""
+    return 0.0
+
+
+def run_simulation(config: Config, clock=instant) -> SimulationResult:
+    """``clock`` returns seconds; each vehicle's planning and selection time is read from it
+    and compared against planner.time_budget (system_overview.tex, Execution and replanning).
+    With the default clock that time is zero, so the deadline is met in every cycle; a caller
+    that wants planning to take time passes its own clock (tests/test_time_budget.py).
+
+    simulation.tex Sec. 1 and team decisions (notes/decisions_log.md): a cycle is planned
+    jointly (plan_jointly) only if the vehicles communicate in it (communicating) and neither
+    is in Fallback Mode; otherwise each vehicle that is not in Fallback plans alone
+    (plan_alone). Nothing of an earlier cycle is carried over a change of the communication
+    state but each vehicle's own last selected trajectory. A vehicle in Fallback stays in it
+    until the end of the run."""
     started = wallclock.perf_counter()
     scene, seed = sample_scene(config)
     config = type(config)(**{**{f: getattr(config, f) for f in config.__dataclass_fields__}, "scene": scene})
     planners = Planners(config)
-    P, ctrl = config.planner, config.controller
+    P = config.planner
     steps_per_cycle = round(P.h / scene.dt_sim)
     n_cycles = round(scene.T_sim / P.h)
     world = initial_state(scene)
     initial = world
     log = StepLog()
     log.record_state(world, config)
-    cycles, fallback_centre, fallback_time, planned, cycle_candidates = [], None, None, [], []
-    fallback_cause, timed = None, None
+    cycles, planned, cycle_candidates = [], [], []
+    timed: dict[str, TimedTrajectory] = {}        # the last selected trajectory of each vehicle
+    active: dict[str, TimedTrajectory] = {}       # the trajectory each vehicle tracks
+    centre: dict[str, float] = {}                 # lane centre at Fallback entry (team Q8)
+    fallback_times = dict.fromkeys(VEHICLES)
+    fallback_causes = dict.fromkeys(VEHICLES)
     for m in range(n_cycles):
         t_m = m * P.h
-        states = {"E": world.E, "O": world.O}
-        record = {"cycle": m, "t": t_m, "fallback": fallback_centre is not None}
-        enter_fallback = False
-        if fallback_centre is None:
-            plans, plan_time, start = {}, {}, {}
-            for name in VEHICLES:
-                begin = clock()
-                start[name] = select_initial_state(states[name], None if timed is None else timed[name],
-                                                     t_m, P)
-                mode, cands = planners.plan(name, states[name], world.obstacles, start[name][0])
-                plan_time[name] = clock() - begin
-                plans[name] = VehiclePlan(name, mode, states[name].p_x, getattr(scene, f"L_{name}"),
-                                          getattr(scene, f"W_{name}"), tuple(cands))
-            begin = clock()
-            decision = select_pair(plans["E"], plans["O"], config.selection)
-            select_time = clock() - begin
-            # Team 5-a: each vehicle's own planning time plus the joint selection time.
-            compute = {n: plan_time[n] + select_time for n in VEHICLES}
-            missed = {n: compute[n] > P.time_budget for n in VEHICLES}
-            # Team 2-a: if either vehicle misses the deadline, both keep the previous pair.
-            late = any(missed.values())
-            record |= {"modes": {n: plans[n].mode.value for n in VEHICLES},
-                       "initial_state": {n: {"value": start[n][0], "source": start[n][1]}
-                                         for n in VEHICLES},
-                       "candidates": {n: [candidate_record(c) for c in plans[n].candidates] for n in VEHICLES},
-                       "decision": decision_record(decision),
-                       "compute_time": compute, "deadline_missed": missed, "kept_previous": False}
-            if late:
-                if covers_next_period(timed, t_m, P):
-                    # Team Step-5 a: the kept trajectory keeps its own t0.
-                    record["kept_previous"] = True
-                else:
-                    # Team 3-a: no previous trajectory, or its horizon has run out.
-                    enter_fallback, fallback_cause = True, "deadline"
-            elif decision.fallback:
-                enter_fallback, fallback_cause = True, "no_feasible_pair"
-            else:
-                by_label = {n: {c.label: c for c in plans[n].candidates} for n in VEHICLES}
-                timed = {n: TimedTrajectory(t_m, by_label[n][label].trajectory)
-                         for n, label in zip(VEHICLES, decision.pair)}
-            if enter_fallback:
-                # Team Q8, 4-b: lane centre at Fallback entry, kept until the end of the run.
-                fallback_centre = {n: scene.lane_center(current_lane(states[n].p_y, scene)) for n in VEHICLES}
-                fallback_time = t_m
-                record["fallback"] = True
-        if fallback_centre is not None:
+        states = {n: getattr(world, n) for n in VEHICLES}
+        comm = communicating(m, config)
+        planning = [n for n in VEHICLES if n not in centre]
+        plans, fields, entering = {}, {}, {}
+        if comm and len(planning) == len(VEHICLES):
+            plans, fields, entering = plan_jointly(planners, states, world.obstacles, timed, t_m,
+                                                   config, clock)
+        elif planning:
+            plans, fields, entering = plan_alone(planners, planning, states, world.obstacles, timed,
+                                                 t_m, config, clock)
+        for name, cause in entering.items():
+            # Team Q8, 4-b: lane centre at Fallback entry, kept until the end of the run.
+            centre[name] = scene.lane_center(current_lane(states[name].p_y, scene))
+            fallback_times[name], fallback_causes[name] = t_m, cause
+        for name in VEHICLES:
             # Team Q9: the Fallback reference is rebuilt from the measured state every cycle.
-            timed = {n: TimedTrajectory(t_m, fallback_trajectory(
-                states[n].p_x, states[n].v_x, fallback_centre[n], P))
-                for n in VEHICLES}
+            active[name] = (TimedTrajectory(t_m, fallback_trajectory(
+                states[name].p_x, states[name].v_x, centre[name], P))
+                if name in centre else timed[name])
+        in_fallback = {n: n in centre for n in VEHICLES}
+        record = {"cycle": m, "t": t_m, "communication": comm,
+                  "fallback": any(in_fallback.values()), "fallback_vehicles": in_fallback}
+        if plans:
+            record |= {"modes": {n: plans[n].mode.value for n in plans},
+                       "candidates": {n: [candidate_record(c) for c in plans[n].candidates]
+                                      if n in plans else [] for n in VEHICLES},
+                       **fields}
         cycles.append(record)
-        cycle_candidates.append({n: plans[n].candidates for n in VEHICLES} if "candidates" in record
-                                else {n: () for n in VEHICLES})
-        planned.append([np.column_stack((timed[n].trajectory.p_x, timed[n].trajectory.p_y)) for n in VEHICLES])
+        cycle_candidates.append({n: plans[n].candidates if n in plans else () for n in VEHICLES})
+        planned.append(tracked_positions(active))
         for i in range(steps_per_cycle):
-            t = t_m + i * scene.dt_sim
-            raw, clipped, nxt = [], [], {}
-            for n in VEHICLES:
-                state = getattr(world, n)
-                command = control(state, t, timed[n], ctrl, config.vehicle)
-                a, delta = command.u
-                raw.append((command.a, command.delta))
-                clipped.append((float(a), float(delta)))
-                nxt[n] = step_vehicle(state, float(a), float(delta), scene.dt_sim, scene.v_max, config.vehicle)
-            world = WorldState(round((m * steps_per_cycle + i + 1) * scene.dt_sim, 12), nxt["E"], nxt["O"],
-                               step_obstacle(world.S, scene.dt_sim),
-                               tuple(step_obstacle(o, scene.dt_sim) for o in world.extras))
-            log.command_raw.append(raw)
-            log.command_clipped.append(clipped)
-            log.record_state(world, config)
-    return SimulationResult(config, seed, initial, log, cycles, fallback_time,
-                            wallclock.perf_counter() - started, np.asarray(planned, dtype=float),
-                            candidate_paths(cycle_candidates, P.N + 1), fallback_cause)
+            world = advance(world, t_m + i * scene.dt_sim, m * steps_per_cycle + i + 1, active, config, log)
+    entered = [n for n in VEHICLES if fallback_times[n] is not None]
+    first = min(entered, key=lambda n: fallback_times[n], default=None)
+    return SimulationResult(
+        config, seed, initial, log, cycles, None if first is None else fallback_times[first],
+        wallclock.perf_counter() - started, np.asarray(planned, dtype=float),
+        candidate_paths(cycle_candidates, P.N + 1), None if first is None else fallback_causes[first],
+        fallback_times, fallback_causes)
+
+
+def applied_labels(cycle: dict) -> tuple | None:
+    """Labels (E, O) selected and applied in a planned cycle, None if neither vehicle applied
+    one. A decision that missed the deadline is not executed, so it is not counted."""
+    decision, missed = cycle["decision"], cycle["deadline_missed"]
+    if "own" not in decision:
+        return None if any(missed.values()) or decision["pair"] is None else tuple(decision["pair"])
+    # Each vehicle selected for itself: its label counts only if it applied it ("-" if not).
+    pair = tuple("-" if label is None or missed[n] else label
+                 for n, label in zip(VEHICLES, decision["pair"]))
+    return None if set(pair) == {"-"} else pair
 
 
 def summary(result: SimulationResult) -> dict:
@@ -296,10 +455,9 @@ def summary(result: SimulationResult) -> dict:
         hits = np.flatnonzero(mask)
         return None if hits.size == 0 else float(t[hits[0]])
 
-    # A decision that missed the deadline is not executed, so it is not counted as selected.
     planned_cycles = [c for c in result.cycles if "decision" in c]
     on_time = [c for c in planned_cycles if not any(c["deadline_missed"].values())]
-    pairs = [tuple(c["decision"]["pair"]) for c in on_time if c["decision"]["pair"] is not None]
+    pairs = [pair for pair in map(applied_labels, planned_cycles) if pair is not None]
     counts: dict[str, int] = {}
     for pair in pairs:
         counts[",".join(pair)] = counts.get(",".join(pair), 0) + 1
@@ -310,6 +468,8 @@ def summary(result: SimulationResult) -> dict:
                                  for i, name in enumerate(VEHICLES)},
         "fallback_time": result.fallback_time,
         "fallback_cause": result.fallback_cause,
+        "fallback_time_by_vehicle": result.fallback_times,
+        "fallback_cause_by_vehicle": result.fallback_causes,
         "selected_pair_counts": counts,
         "deadline_missed_cycles": {
             **{n: sum(1 for c in planned_cycles if c["deadline_missed"][n]) for n in VEHICLES},
@@ -322,6 +482,7 @@ def summary(result: SimulationResult) -> dict:
             1 for c in result.cycles for cands in c.get("candidates", {}).values() for x in cands
             if x["feasible"] and x["status"] == "optimal_inaccurate"),
         "cycles": len(result.cycles),
+        "communication_cycles": sum(1 for c in result.cycles if c["communication"]),
         "wall_time_s": result.wall_time,
     }
 

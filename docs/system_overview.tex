@@ -35,7 +35,12 @@ exchanged trajectory and cost information.
 \item \textbf{Surrounding traffic:} Non-communicating vehicles are treated as
 obstacles using locally available information.
 \item \textbf{Assumptions:} Vehicle states and predictions are accurate and
-synchronized, and exchanged information is complete and delay-free.
+synchronized. Communication is either ideal or absent. Under ideal communication,
+exchanged information is complete and delay-free. Without communication, nothing
+is exchanged and each vehicle treats the other as a non-communicating vehicle.
+A delay of at most the $0.1\,\mathrm{s}$ replanning period is treated as ideal
+communication, because the information arrives no later than the start of the
+next planning cycle; a longer delay is treated as no communication.
 \end{itemize}
 
 \section*{2. Proposed Methodology and System Architecture}
@@ -102,6 +107,9 @@ must be completed within a $50\,\mathrm{ms}$ time budget.
 If selection is not completed within this deadline, both vehicles
 continue following its previously selected trajectory.
 If no previous trajectory is available, the vehicle enters fallback mode.
+Without communication, this rule applies to each vehicle separately: only the
+vehicle that misses the deadline continues following its previously selected
+trajectory or enters fallback mode.
 \end{itemize}
 
 \end{document}

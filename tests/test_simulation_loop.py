@@ -40,7 +40,7 @@ def test_log_layout(default_run):
 
 def test_cycles_start_every_planning_period(default_run):
     h = default_run.config.planner.h
-    assert [c["t"] for c in default_run.cycles] == pytest.approx([m * h for m in range(150)])
+    assert [c["t"] for c in default_run.cycles] == pytest.approx([m * h for m in range(120)])
 
 
 def test_selected_pair_is_always_collision_free(default_run):
@@ -111,8 +111,8 @@ def test_outputs_are_written_to_a_new_directory(default_run, tmp_path):
     save_outputs(default_run, out)
     metrics = json.loads((out / "metrics.json").read_text())
     assert metrics["summary"] == json.loads(json.dumps(summary(default_run)))
-    assert metrics["config"]["scene"]["T_sim"] == 15.0
-    assert len(json.loads((out / "cycles.json").read_text())) == 150
+    assert metrics["config"]["scene"]["T_sim"] == 12.0
+    assert len(json.loads((out / "cycles.json").read_text())) == 120
     with np.load(out / "steps.npz") as z:
         assert z["E"].shape == default_run.steps.arrays()["E"].shape
     with pytest.raises(FileExistsError):

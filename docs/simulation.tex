@@ -34,7 +34,7 @@ One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks
   arr/.style={-{Latex[length=1.8mm]},line width=0.55pt,draw=black!70}]
 \node[blk] (b1) at (0,0)    {\textbf{1\ \ Measure}\\states of $E$, $O$, $S$};
 \node[blk] (b2) at (3.6,0)  {\textbf{2\ \ Mode}\\FCP or OAP};
-\node[blk] (b3) at (7.2,0)  {\textbf{3\ \ Plan}\\from measured state};
+\node[blk] (b3) at (7.2,0)  {\textbf{3\ \ Plan}\\from selected/clipped state};
 \node[blk] (b4) at (10.8,0) {\textbf{4\ \ Select}\\pair, or Fallback};
 \node[blk] (b5) at (14.4,0) {\textbf{5\ \ Track}\\$10$ steps of $\Delta t$};
 \draw[arr] (b1) -- (b2);
@@ -49,7 +49,7 @@ One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks
 \begin{enumerate}[leftmargin=1.6em,topsep=1pt,itemsep=1pt,parsep=0pt,label=\textbf{\arabic*.}]
 \item \textbf{Measure.} At $t_m$, read $(p_x,p_y,\psi,v,v_x,v_y)$ of $E$, $O$ (\texttt{controller.tex}, Sec.~1) and $(p_x,p_y,v_x)$ of $S$, without error or delay.
 \item \textbf{Mode.} OAP if $S$ is ahead in the vehicle's current lane, otherwise FCP (\texttt{scenario.tex}, Sec.~3).
-\item \textbf{Plan.} \prov{} Every candidate problem starts from the measured state, not from the $k=1$ point of the previous plan: $p_{x,0}=p_x$, $v_{x,0}=v_x$, $p_{y,0}=p_y$, $v_{y,0}=v_y$ (\texttt{controller.tex}, Sec.~3).
+\item \textbf{Plan.} For each vehicle and $q\in\{p_x,v_x,p_y,v_y\}$, use $\tilde q_0^{(m)}=q_1^{*,(m-1)}$ if a valid previous selected plan exists and $|\hat q^{(m)}-q_1^{*,(m-1)}|\le\delta_q$; otherwise use $\tilde q_0^{(m)}=\hat q^{(m)}$ (current measurement). Apply candidate-specific clipping before planning: FCP/LK clip $v_{x,0}$ to $[0,v_x^{\max}]$/$[0,v_x^{\mathrm{steady}}]$; LC clips $p_{y,0}$ to its corridor and $v_{y,0}$ to $[-v_y^{\max},v_y^{\max}]$. Other states are unchanged.
 \item \textbf{Select.} The pair with the lowest joint cost in $\mathcal F$ (\texttt{cooperative\_decision\_making.tex}). If $\mathcal F=\varnothing$, both vehicles enter Fallback Mode and keep it until the end of the run: no more planning; they brake to rest and stay there.
 \item \textbf{Track.} For $10$ simulation steps the controller tracks the selected trajectory with $t_0=t_m$ (\texttt{controller.tex}) and the model of Sec.~2 advances the vehicles. Only the first $T_{\mathrm{plan}}$ of each trajectory is driven.
 \end{enumerate}
@@ -94,15 +94,17 @@ $a_y^{\max}$ & $3\,\mathrm{m/s^2}$ & LC & UN~R79 limit for automated steering of
 $a_y^{\mathrm{soft}}$ & $1\,\mathrm{m/s^2}$ & LC & UN~R79: an automated lane change adds at most $1\,\mathrm{m/s^2}$. \\
 $v_y^{\max}$ & $1.5\,\mathrm{m/s}$ & LC & A $3.6\,\mathrm{m}$ change in $5\,\mathrm{s}$ peaks at $1.08\,\mathrm{m/s}$ (and $0.86\,\mathrm{m/s^2}$). \\
 $\epsilon_y;\ d_1$ & $0.1\,\mathrm{m};\ 0.8\,\mathrm{m}$ & LC & Controller error $9.2\,\mathrm{cm}$; $d_1=(W_{\mathrm{lane}}-W_E)/2$ keeps the body in the lane. \\
-$m_y;\ d_2$ & $0.5\,\mathrm{m};\ 2.5\,\mathrm{m}$ & Sel.; LC & $d_2=(W_E+W_S)/2+m_y$. $m_y$: above the $0.22\,\mathrm{m}$ error of \texttt{controller.tex}, below $W_{\mathrm{lane}}-W_E$. \\
+$m_y;\ d_2$ & $0.75\,\mathrm{m};\ 2.75\,\mathrm{m}$ & Sel.; LC & $d_2=(W_E+W_S)/2+m_y$. $m_y$: above the error of \texttt{controller.tex}, below $W_{\mathrm{lane}}-W_E$. \\
 $m_x,\ d_x^{\mathrm{margin}};\ d_{\mathrm{safe}}$ & $10\,\mathrm{m};\ 15\,\mathrm{m}$ & Sel., LC; LK & $d_{\mathrm{safe}}=(L_E+L_S)/2+10\,\mathrm{m}$; \texttt{scenario.tex} assumes $d_{\mathrm{safe}}\le15\,\mathrm{m}$. Not a time gap. \\
+$\delta_{p_x},\ \delta_{v_x}$ & $0.5\,\mathrm{m};\ 0.5\,\mathrm{m/s}$ & FCP, LK, LC & Longitudinal reset tolerances; initial tuning values. \\
+$\delta_{p_y},\ \delta_{v_y}$ & $0.2\,\mathrm{m};\ 0.2\,\mathrm{m/s}$ & FCP, LK, LC & Tighter lateral tolerances given $m_y=0.75\,\mathrm{m}$; initial tuning values. \\
 $w_p,\ w_l,\ r_a,\ r_s,\ T_{\mathrm{term}}$ & Tuning prameters & all planners & Cost terms, not physical quantities: not set here. \\
 \bottomrule
 \end{tabularx}
 \end{center}
 \textbf{Open items (team):}
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt,parsep=0pt]
-\item Step~3: confirm in the planner documents. It resets the tracking error at every cycle (\texttt{controller.tex}, Sec.~4), and a measured state outside a bound at $k=0$ removes that candidate for the cycle (\texttt{scenario.tex}, open items).
+\item Step~3: tune $\delta_q$ using tracking errors and reset frequency; account for initial-state mismatch in safety margins. Include clipping-induced mismatch; clipping does not establish safety of the measured state or guarantee feasibility.
 \item Two values are unlike a real car: $a_x^{\max}$ is symmetric, but a car accelerates at only about $1$--$2\,\mathrm{m/s^2}$ at $30$--$40\,\mathrm{m/s}$; the longitudinal margins are fixed, but a real gap grows with speed (ISO~15622 time gap $\ge0.8\,\mathrm{s}$: $28\,\mathrm{m}$ at $35\,\mathrm{m/s}$).
 \end{itemize}
 \end{document}

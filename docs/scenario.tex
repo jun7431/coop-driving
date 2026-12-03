@@ -102,7 +102,7 @@ At $t=0$ every vehicle has heading $\psi=0$ and $v_y=0$.
 Symbol & Default & Meaning & Basis \\ \midrule
 $v_0^E$ & $30\,\mathrm{m/s}$ & $E$: $p_{x,0}^E=0$, $p_{y,0}^E=\pyl{2}$, $v_{x,0}^E=v_0^E$ & Highway cruising \\
 $D_O,\ v_0^O$ & $100\,\mathrm{m},\ 35\,\mathrm{m/s}$ & $O$: $p_{x,0}^O=-D_O$, $p_{y,0}^O=\pyl{1}$, $v_{x,0}^O=v_0^O$ & $D_O$ arbitrary; $v_0^O$ slight speeding \\
-$D_{\mathrm{obs}}$ & $400\,\mathrm{m}$ & $S$: $p_{x,0}^{\mathrm{obs}}=D_{\mathrm{obs}}$, $p_y^{\mathrm{obs}}=\pyl{2}$ & $S$ does not constrain the first decision of $E$ (Sec.~3) \\
+$D_{\mathrm{obs}}$ & $150\,\mathrm{m}$ & $S$: $p_{x,0}^{\mathrm{obs}}=D_{\mathrm{obs}}$, $p_y^{\mathrm{obs}}=\pyl{2}$ & $S$ does not constrain the first decision of $E$ (Sec.~3) \\
 $v_x^{\mathrm{obs}}$ & $0\,\mathrm{m/s}$ & $S$: constant speed, $v_x^{\mathrm{obs}}\ge0$ & Stopped in this scene; set in config \\
 $D_{\mathrm{turn}}$ & $2000\,\mathrm{m}$ & Left-turn point; sets $p_y^{\mathrm{des},E}$ only (Sec.~3) & Arbitrary \\
 $W_{\mathrm{lane}}$ & $3.6\,\mathrm{m}$ & Lane width & Survey \\
@@ -119,6 +119,26 @@ $T_{\mathrm{sim}}$ & $12\,\mathrm{s}$ & Length of one run & Long enough to see t
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
 \item \textbf{Current lane.} The lane whose centre is nearest to the vehicle's $p_y$; $p_y^{\mathrm{cen}}$ is that centre. $E$ becomes a lane-1 vehicle once $p_y^E>W_{\mathrm{lane}}/2$.
 \item \textbf{Ahead.} A non-communicating vehicle is ahead only if it is in the same current lane with a larger $p_x$. A vehicle plans in OAP if some non-communicating vehicle is ahead, otherwise in FCP. In a cycle with communication, $E$ and $O$ do not count as non-communicating vehicles for each other: $O$ learns of $E$'s lane change from the shared trajectories by V2V, not by perception. In a cycle without communication, the other of $E$ and $O$ counts as a non-communicating vehicle in this rule.
+\end{itemize}
+
+\section*{4. Scene Grid}
+The communication patterns (\texttt{simulation.tex}, Sec.~1) are compared on a grid of initial conditions. Each grid point is one scene, and every scene is run once under each of the five patterns.
+\begin{center}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Symbol & Range & Step & Values \\ \midrule
+$v_0^E$ & $24$ to $33\,\mathrm{m/s}$ & $1\,\mathrm{m/s}$ & $10$ \\
+$v_0^O$ & $30$ to $40\,\mathrm{m/s}$ & $1\,\mathrm{m/s}$ & $11$ \\
+$D_O$ & $-100$ to $100\,\mathrm{m}$ & $10\,\mathrm{m}$ & $21$ \\
+$D_{\mathrm{obs}}$ & $50$ to $250\,\mathrm{m}$ & $10\,\mathrm{m}$ & $21$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
+\item All combinations are used: $10\cdot11\cdot21\cdot21=48\,510$ scenes, $242\,550$ runs. Every other parameter keeps its default of Sec.~2; in particular $v_x^{\mathrm{obs}}=0$.
+\item $D_O<0$ means that $O$ starts ahead of $E$: $p_{x,0}^O=-D_O>0$.
+\item The ranges are set before the runs and do not depend on the results. The grid also contains scenes in which all patterns give the same result, and scenes with a small $D_{\mathrm{obs}}$ that lead to Fallback Mode or contact, so that Fallback Mode is evaluated as well.
 \end{itemize}
 
 \end{document}

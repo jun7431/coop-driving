@@ -848,9 +848,10 @@ TODO(team, 나중에 다시 검토): 통신이 켜진 첫 cycle에서 deadline�
 
 docs 반영: 사용자 요청으로 `scenario.tex`에 4절 "Scene Grid"를 추가함(축별 범위·간격·개수 표, 장면·실행 수, 음수 `D_O`의 뜻, 범위를 결과와 무관하게 정한다는 점). 5가지 패턴의 정의는 `simulation.tex` 1절을 가리키기만 함. 출력 폴더 이름, 실행 시간, worker 수는 문서에 넣지 않음. LaTeX 엔진이 없어 빌드는 하지 않았고 중괄호·`\begin`/`\end`·`$` 짝만 확인함.
 
-사용자가 직접 고침(같은 날): `scenario.tex`에 5절 "Fallback Mode"(내용은 TODO)를 추가하고, `simulation.tex` 2절 Log 항목의 참조를 "`scenario.tex`, Sec. 5"로 바꿈. 4절이 grid 절이 되면서 생긴 참조 문제는 이것으로 해결됨.
+사용자가 직접 고침(같은 날): `scenario.tex`에 5절 "Fallback Mode"(내용은 TODO)를 추가함. `simulation.tex` 2절 Log 항목의 "needed by `scenario.tex`, Sec. 4" 참조는 Sec. 5로 바꿨다가 괄호째 지움. 이 참조는 991f066에서 삭제된 예전 4절 "Expected Behavior and Checks"를 가리키던 것이었음. 5절의 내용은 보류.
 
 정하지 않은 것:
 - grid를 언제, 어떤 코드로 실행할지(PR #10을 합치기 전인지 뒤인지).
 - 5 패턴 비교 기준(2026-12-02 기준을 그대로 쓸지).
-- `scenario.tex` 5절 "Fallback Mode"의 내용(사용자가 TODO로 둠).
+- `scenario.tex` 5절 "Fallback Mode"의 내용(사용자가 TODO로 두고 보류함).
+- `D_obs` 기본값: `scenario.tex` 2절 표는 92419ae에서 400 m → 150 m로 바뀌었고, `configs/v3.toml`의 `scene.D_obs`와 `tests/test_config.py::test_defaults_match_docs`의 기대값은 400 m 그대로임. grid는 장면마다 `D_obs`를 지정하므로 영향이 없음. config와 테스트 기대값을 docs에 맞추는 것은 이 작업 범위 밖이며 승인이 필요함.

@@ -13,7 +13,7 @@ SIGMA = {"L": +1, "R": -1}
 
 def longitudinal_profile(p_x0: float, v_x0: float, v_steady: float, a_set: float,
                          N: int, h: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Sec. 2: accelerate/decelerate at a_set to v_steady, then cruise; sampled at t_k.
+    """Sec. 3: accelerate/decelerate at a_set to v_steady, then cruise; sampled at t_k.
 
     Returns (p_x, v_x, a_x); a_x,k = (v_{x,k+1} - v_{x,k}) / h so that the
     piecewise-constant acceleration matches the sampled speeds.
@@ -28,10 +28,14 @@ def longitudinal_profile(p_x0: float, v_x0: float, v_steady: float, a_set: float
 
 
 def overlap_window(p_ego: np.ndarray, obstacle: Obstacle, L_ego: float, d_margin: float,
-                   N: int, h: float) -> range:
-    """Sec. 3: K_j = {k1..k2} spanning all k with |p_ego - p_obs| <= d_safe; empty if none."""
+                   N: int, h: float, tol: float = 0.0) -> range:
+    """Sec. 4: K_j = {k1..k2} spanning all k with |p_ego - p_obs| <= d_safe; empty if none.
+
+    ``tol`` (planner.window_tol, team 2026-12-03) is added to d_safe so that a sample lying
+    exactly on the boundary is classified the same way in every cycle despite rounding.
+    """
     d_safe = (L_ego + obstacle.length) / 2 + d_margin
-    hits = np.flatnonzero(np.abs(p_ego - obstacle.predict(N, h)) <= d_safe)
+    hits = np.flatnonzero(np.abs(p_ego - obstacle.predict(N, h)) <= d_safe + tol)
     return range(0) if hits.size == 0 else range(int(hits[0]), int(hits[-1]) + 1)
 
 
@@ -47,7 +51,7 @@ class LaneChangePlanner:
         a, s = cp.Variable(N), cp.Variable(N)
         p, v = cp.Variable(N + 1), cp.Variable(N + 1)
         p0, v0, target = cp.Parameter(), cp.Parameter(), cp.Parameter()
-        # Corridor and window separations are all bounds on p_y,k (Sec. 4).
+        # Corridor and window separations are all bounds on p_y,k (Sec. 5).
         lower, upper = cp.Parameter(N + 1), cp.Parameter(N + 1)
         constraints = [
             p[0] == p0, v[0] == v0,
@@ -64,8 +68,11 @@ class LaneChangePlanner:
         objective = w.r_a * cp.sum_squares(a) + w.r_s * cp.sum_squares(s)
         return cp.Problem(cp.Minimize(objective), constraints), (a, s, p0, v0, target, lower, upper)
 
-    def plan(self, p_x0, v_x0, p_y0, v_y0, p_y_des, L_ego, obstacles) -> list[Candidate]:
-        return [self.plan_one(label, p_x0, v_x0, p_y0, v_y0, p_y_des, L_ego, obstacles)
+    def plan(self, p_x0, v_x0, p_y0, v_y0, p_y_des, L_ego, obstacles,
+             lane_p_y: float | None = None) -> list[Candidate]:
+        """``lane_p_y``: lateral position that sets the current lane (the measured p_y,
+        simulation.tex steps 1-2); defaults to p_y0."""
+        return [self.plan_one(label, p_x0, v_x0, p_y0, v_y0, p_y_des, L_ego, obstacles, lane_p_y)
                 for label in ("L", "R")]
 
     def setup(self, label, p_y0, obstacles):
@@ -85,16 +92,17 @@ class LaneChangePlanner:
         target = [o for o in obstacles if current_lane(o.p_y, self.scene) == target_lane]
         return sigma, p_cen, p_tar, p_min, p_max, centre, target
 
-    def plan_one(self, label, p_x0, v_x0, p_y0, v_y0, p_y_des, L_ego, obstacles) -> Candidate:
+    def plan_one(self, label, p_x0, v_x0, p_y0, v_y0, p_y_des, L_ego, obstacles,
+                 lane_p_y: float | None = None) -> Candidate:
         P, w = self.planner, self.cost
         N, h = P.N, P.h
-        setup = self.setup(label, p_y0, obstacles)
+        setup = self.setup(label, p_y0 if lane_p_y is None else lane_p_y, obstacles)
         if setup is None:
             return Candidate(label, False, reason="no target lane")   # team Q5
         sigma, p_cen, p_tar, p_min, p_max, centre, target = setup
         p_x, v_x, a_x = longitudinal_profile(p_x0, v_x0, P.v_x_steady, P.a_x_set, N, h)
-        windows = ([(overlap_window(p_x, o, L_ego, P.d_x_margin, N, h), p_cen) for o in centre],
-                   [(overlap_window(p_x, o, L_ego, P.d_x_margin, N, h), p_tar) for o in target])
+        windows = ([(overlap_window(p_x, o, L_ego, P.d_x_margin, N, h, P.window_tol), p_cen) for o in centre],
+                   [(overlap_window(p_x, o, L_ego, P.d_x_margin, N, h, P.window_tol), p_tar) for o in target])
         lower, upper = np.full(N + 1, p_min), np.full(N + 1, p_max)
         for window, p_obs in windows[0]:      # sigma (p_y - p_obs) >= d_2
             ks = list(window)
@@ -108,7 +116,7 @@ class LaneChangePlanner:
                 upper[ks] = np.minimum(upper[ks], p_obs - P.d_2)
             else:
                 lower[ks] = np.maximum(lower[ks], p_obs + P.d_2)
-        # Initial state projected onto the corridor and the lateral-speed bound (Sec. 4).
+        # Sec. 2: the selected initial state clipped to the corridor and the lateral-speed bound.
         p_init = max(min(p_y0, p_max), p_min)
         v_init = max(min(v_y0, P.v_y_max), -P.v_y_max)
         a_var, s_var, p0, v0, target_param, lower_param, upper_param = self._vars
@@ -136,7 +144,7 @@ class LaneChangePlanner:
                          terms, status)
 
     def violation(self, p_y, v_y, a, s, sigma, p_min, p_max, p_tar, windows) -> float:
-        """Largest violation of the Sec. 4 constraints, written as in the document."""
+        """Largest violation of the Sec. 5 constraints, written as in the document."""
         P = self.planner
         parts = [p_min - p_y, p_y - p_max, np.abs(v_y) - P.v_y_max, np.abs(a) - P.a_y_max,
                  np.abs(a) - P.a_y_soft - s, -s, [abs(p_y[-1] - p_tar) - P.eps_y], [abs(v_y[-1])]]

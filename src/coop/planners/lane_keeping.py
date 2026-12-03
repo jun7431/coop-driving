@@ -42,7 +42,7 @@ class LaneKeepingPlanner:
         return cp.Problem(cp.Minimize(objective), constraints), (a, s, p0, v0, v_obs, p_obs, c1, c2)
 
     def brake_levels(self) -> list[float]:
-        """Sec. 3: a_brake^(j) = min(a_soft + j Delta a_x, a_max), j = 0, 1, ... up to a_max."""
+        """Sec. 4: a_brake^(j) = min(a_soft + j Delta a_x, a_max), j = 0, 1, ... up to a_max."""
         P = self.planner
         levels, j = [], 0
         while True:
@@ -58,7 +58,7 @@ class LaneKeepingPlanner:
                      + w.r_a * np.sum(a ** 2) + w.r_s * np.sum(s ** 2))
 
     def violation(self, p_x, v_x, a, s, p_obs, v_obs, a_brake) -> float:
-        """Largest violation of the Sec. 2 constraints, with the smallest admissible u_N."""
+        """Largest violation of the Sec. 3 constraints, with the smallest admissible u_N."""
         P = self.planner
         u = max(v_x[-1] - v_obs, 0.0)
         terminal = u ** 2 - 2 * a_brake * (p_obs[-1] - p_x[-1] - P.d_safe)
@@ -86,7 +86,7 @@ class LaneKeepingPlanner:
              obstacle: Obstacle) -> Candidate:
         """Candidate K behind the leading non-communicating vehicle ``obstacle``."""
         P, w = self.planner, self.cost
-        v_init = min(v_x0, P.v_x_steady)          # Sec. 2: projected initial speed
+        v_init = max(0.0, min(v_x0, P.v_x_steady))   # Sec. 2: clipped initial speed
         tried = []
         for j, a_brake in enumerate(self.brake_levels()):
             ok, status, reason, a, s, p_x, v_x = self.solve_with(a_brake, p_x0, v_init, obstacle)

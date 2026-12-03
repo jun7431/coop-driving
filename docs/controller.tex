@@ -37,7 +37,7 @@
 \begin{tabularx}{\linewidth}{@{}llX@{}}
 \toprule
 Parameter & Value & Meaning \\ \midrule
-$\ell_0,\ T_\ell$ & $4\,\mathrm{m},\ 0.6\,\mathrm{s}$ & Lookahead distance: base value and increase per unit speed. \\ % config: tracking.pp_base, tracking.pp_time
+$\ell_0,\ T_\ell$ & $4\,\mathrm{m},\ 0.3\,\mathrm{s}$ & Lookahead distance: base value and increase per unit speed. \\ % config: tracking.pp_base, tracking.pp_time
 $\ell_{\min},\ \ell_{\max}$ & $5\,\mathrm{m},\ 30\,\mathrm{m}$ & Lower and upper bounds of the lookahead distance. \\ % config: tracking.pp_min, tracking.pp_max
 $k_v,\ k_p$ & $1.5\,\mathrm{s^{-1}},\ 0.5\,\mathrm{s^{-2}}$ & Feedback gains on the speed error and the position error. \\ % config: tracking.speed_kp, tracking.position_kp
 $a^{\mathrm{scale}},\ \delta_{\max}$ & $6\,\mathrm{m/s^2},\ 0.5\,\mathrm{rad}$ & Input limits: the largest $|a|$ and $|\delta|$. $\delta_{\max}$ \textbf{[Provisional]}. \\ % config: accel_scale (top-level key); delta_max: TODO
@@ -91,7 +91,6 @@ p_x^{\mathrm{ref}}(t)=p_{x,k}+v_{x,k}\tau+\tfrac12a_{x,k}\tau^2 .
 \end{equation}
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
 \item Both errors are measured along $x$. The command $a$ is the rate of $v$, while $a_x^{\mathrm{ref}}$ is the rate of $v_x$; they are equal at $\psi=\delta=0$, so the feedforward is an approximation otherwise.
-\item Planner interface (to be stated in the planner documents): from the measured state, the QP initial values are the centre velocity, $v_{x,0}=v_x$ and $v_{y,0}=v_y$.
 \item With $e=p_x^{\mathrm{ref}}-p_x$ and $\psi=\delta=0$, the error follows $\ddot e+k_v\dot e+k_p e=0$; the gains place the poles at $-0.5$ and $-1\,\mathrm{s^{-1}}$. 
 \end{itemize}
 

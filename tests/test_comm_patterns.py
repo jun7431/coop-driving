@@ -40,10 +40,10 @@ def traced_run(overrides, plan_delay=None, blocked=None):
         now["m"] = m
         return state_of_cycle(m, config)
 
-    def spy_plan(self, name, state, obstacles, peer=None):
+    def spy_plan(self, name, state, obstacles, peer=None, **kw):
         m = now["m"]
         plans[(m, name)] = (state, peer)
-        mode, cands = plan(self, name, state, obstacles, peer=peer)
+        mode, cands = plan(self, name, state, obstacles, peer=peer, **kw)
         if blocked and blocked(m, name):
             cands = [Candidate(c.label, False, reason="blocked by the test") for c in cands]
         clock.now += plan_delay(m, name) if plan_delay else 0.0

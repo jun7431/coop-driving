@@ -30,7 +30,7 @@
 \item Left and right lane-change candidates are generated independently. For each candidate, non-communicating obstacles are classified as \texttt{center} (current lane) or \texttt{target} (destination lane); obstacles in other lanes are not considered.
 \item The coordinate axes are $+x$ along travel and $+y$ to the left; vehicles and obstacles are modeled as axis-aligned rectangles.
 \item A point-mass lateral model is used, with $h=0.1\,\mathrm{s}$ and $N=50$ ($T=5\,\mathrm{s}$).
-\item The initial lateral state $(p_{y,0},v_{y,0})$ is known without estimation error. Longitudinal and obstacle trajectories are fixed before the QP; obstacles are assumed to stay in their lanes.
+\item The initial ego state, longitudinal profile, and obstacle trajectories are fixed before the QP. Obstacles are assumed to stay in their lanes.
 \end{itemize}
 
 \textbf{Direction and corridor.} $\sigma=+1$ (Left), $\sigma=-1$ (Right).
@@ -63,14 +63,34 @@ $W_{\mathrm{lane}}$ & Lane width \\
 $d_x^{\mathrm{margin}},\ L_{\mathrm{ego}},\ L_j$ & Longitudinal safety margin and lengths of ego/obstacle $j$ \\
 $v_y^{\max},\ a_y^{\max},\ a_y^{\mathrm{soft}}$ & Hard lateral-speed limit, hard lateral-acceleration limit, soft comfort limit \\
 $\epsilon_y$ & Allowed terminal lateral-position error \\
+$\delta_{p_x},\ \delta_{v_x},\ \delta_{p_y},\ \delta_{v_y}$ & Positive initial-state error tolerances \\
 $r_a,\ r_s>0$ & Weights for lateral acceleration and slack penalty \\
 $\vxst,\ \axset>0$ & Preset longitudinal cruising speed and acceleration/deceleration magnitude \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-\section*{2. Ego Longitudinal Profile (Preprocessing)}
-The longitudinal profile $p_x(t),v_x(t)$ is fixed before the QP, given the initial state $(p_{x,0},v_{x,0})$.
+\section*{2. Initial State Selection (Preprocessing)}
+At planning iteration $n$, let $\hat q^{(n)}$ be the current measured value and $q_1^{*,(n-1)}$ the $k=1$ value of the previously selected trajectory.
+For each $q\in\{p_x,v_x,p_y,v_y\}$, set
+\begin{equation}
+\tilde q_0^{(n)}=
+\begin{cases}
+q_1^{*,(n-1)}, & \text{if a valid previous plan exists and }
+|\hat q^{(n)}-q_1^{*,(n-1)}|\le\delta_q,\\
+\hat q^{(n)}, & \text{otherwise}.
+\end{cases}
+\end{equation}
+Omit the iteration index below. For each lane-change candidate, set
+\begin{equation}
+ p_{x,0}=\tilde p_{x,0},\quad v_{x,0}=\tilde v_{x,0},\quad
+ p_{y,0}=\operatorname{clip}(\tilde p_{y,0},p_y^{\min},p_y^{\max}),\quad
+ v_{y,0}=\operatorname{clip}(\tilde v_{y,0},-v_y^{\max},v_y^{\max}).
+\end{equation}
+Here $\operatorname{clip}(z,l,u)=\max(l,\min(z,u))$. The corridor bounds depend on the candidate; collision constraints are not relaxed.
+
+\section*{3. Ego Longitudinal Profile (Preprocessing)}
+The longitudinal profile $p_x(t),v_x(t)$ is fixed before the QP, using the initial state $(p_{x,0},v_{x,0})$ selected in Section 2.
 \begin{align}
 a_x^{\mathrm{ref}}&=
 \begin{cases}
@@ -85,7 +105,7 @@ v_x(t)&=v_{x,0}+a_x^{\mathrm{ref}}\tau(t),
 \end{align}
 Here $(z)_+=\max(z,0)$; if $v_{x,0}=\vxst$, the vehicle cruises at constant speed. Sample at $t_k=kh$.
 
-\section*{3. Obstacle Windows (Preprocessing)}
+\section*{4. Obstacle Windows (Preprocessing)}
 Each obstacle $j\in\Ocen\cup\Otar$ is predicted at constant longitudinal velocity. Compute its longitudinal overlap window independently:
 \begin{align}
 p_{x,k}^{(j)}&=p_{x,0}^{(j)}+v_x^{(j)}kh,\\
@@ -99,11 +119,11 @@ $\mathcal K_j=\{k_{1,j},\ldots,k_{2,j}\}$.
 Otherwise, $\mathcal K_j=\varnothing$.
 The windows are computed using the fixed longitudinal profile, before solving the lateral QP.
 
-\section*{4. Convex QP Formulation}
+\section*{5. Convex QP Formulation}
 \textbf{Decision variables:}
 $\bm a_y=[a_{y,0},\ldots,a_{y,N-1}]^{\mathsf T}$,
 $\bm s=[s_0,\ldots,s_{N-1}]^{\mathsf T}$.
-The states $(p_{y,k},v_{y,k})$ follow from the initial state and dynamics.
+The initial state $(p_{y,0},v_{y,0})$ is fixed by Section 2; subsequent states follow from the dynamics.
 
 \begin{equation}
 \boxed{\begin{aligned}
@@ -122,14 +142,13 @@ The states $(p_{y,k},v_{y,k})$ follow from the initial state and dynamics.
 &-a_y^{\mathrm{soft}}-s_k\le a_{y,k}\le a_y^{\mathrm{soft}}+s_k, &&k=0,\ldots,N-1,\\
 &s_k\ge0, &&k=0,\ldots,N-1,\\
 &-\epsilon_y\le p_{y,N}-\pyt\le\epsilon_y,\\
-&v_{y,N}=0,\\
-&p_{y,0}= \max(\min(\hat p_{y,0}, p_y^{max}), p_y^{min}),\quad v_{y,0}= \max( \min(\hat v_{y,0}, v_y^{max}), -v_y^{max}).
+&v_{y,N}=0.
 \end{aligned}}
 \end{equation}
 
-The slack variable $s_k$ relaxes only the comfort acceleration bound
+The slack variable $s_k$ relaxes only the comfort acceleration bound. Discard infeasible candidates.
 
-\section*{5. Candidate Selection Cost}
+\section*{6. Candidate Selection Cost}
 For each feasible lane-change candidate $i\in\{L,R\}$, evaluate:
 \begin{align}
 J_{\mathrm{LC},i}^{\mathrm{opt}}&=\sum_{k=0}^{N-1}\bigl(r_a(a_{y,k}^{*,i})^2+r_s(s_k^{*,i})^2\bigr),\\

@@ -141,3 +141,36 @@ def test_missing_target_lane_is_not_generated(planner):
     assert left_lane["R"].feasible
     right_lane = plan(planner, [], p_y0=-W)
     assert not right_lane["R"].feasible and right_lane["R"].reason == "no target lane"
+
+
+def test_current_lane_comes_from_the_measured_position(planner):
+    """Team 2026-12-03: the current lane (and so the target lane) is set by the measured p_y,
+    while the QP starts from the selected p_y0. Lane 2 is |p_y| < W/2."""
+    measured, selected = W / 2 - 0.1, W / 2 + 0.1
+    by_measured = {c.label: c for c in planner.plan(0.0, 30.0, selected, 0.0, W, L_EGO, [],
+                                                    lane_p_y=measured)}
+    assert by_measured["L"].feasible and by_measured["L"].trajectory.p_y[0] == selected
+    by_selected = plan(planner, [], p_y0=selected)
+    assert by_selected["L"].reason == "no target lane"        # selected p_y0 alone: lane 1
+
+
+def test_window_includes_a_sample_on_the_boundary_despite_rounding(config):
+    """Sec. 4 (|dx| <= d_safe) with planner.window_tol (team 2026-12-03): a sample whose computed
+    distance exceeds d_safe only by rounding error is inside the window."""
+    P = config.planner
+    d_safe = (L_EGO + 5.0) / 2 + P.d_x_margin
+    p_ego = 30.0 * P.h * np.arange(P.N + 1)
+    p_obs = p_ego[15] + d_safe + 1e-12               # on the boundary up to rounding at k = 15
+    obstacle = Obstacle(p_obs, 0.0, 0.0, 5.0)
+    assert overlap_window(p_ego, obstacle, L_EGO, P.d_x_margin, P.N, P.h).start == 16
+    window = overlap_window(p_ego, obstacle, L_EGO, P.d_x_margin, P.N, P.h, P.window_tol)
+    assert window.start == 15
+
+
+def test_boundary_coincidence_does_not_break_an_ongoing_lane_change():
+    """Grid case B (outputs/grid_my075): E at 32 m/s reaches the S window boundary exactly at
+    t = 2.1 s; the window must not grow between cycles, so the lane change completes."""
+    from coop.simulation import run_simulation, summary
+    result = run_simulation(load_config(["scene.D_obs=80", "scene.v0_E=32"]), clock=lambda: 0.0)
+    assert result.fallback_time is None
+    assert all(t is None for t in summary(result)["first_contact"].values())

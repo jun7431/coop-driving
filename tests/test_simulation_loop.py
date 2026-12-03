@@ -119,26 +119,45 @@ def test_outputs_are_written_to_a_new_directory(default_run, tmp_path):
         save_outputs(default_run, out)
 
 
-def test_planners_start_from_measured_centre_velocity(default_run):
-    """simulation.tex step 3: v_x,0 = v_x and v_y,0 = v_y of the measured state (centre velocity),
-    projected as ocp_lane_keeping.tex / ocp_lane_change.tex state for k = 0."""
+def test_planners_start_from_the_selected_initial_state(default_run):
+    """simulation.tex step 3: each q in (p_x, v_x, p_y, v_y) is the previous plan's value if
+    |measured - previous| <= delta_q, otherwise the measured centre position/velocity; none in
+    the first cycle. The planners clip it (ocp_lane_keeping.tex / ocp_lane_change.tex Sec. 2)."""
     config = default_run.config
     P = config.planner
     a = default_run.steps.arrays()
     steps = round(P.h / config.scene.dt_sim)
-    checked = 0
+    sources = set()
     for cycle in default_run.cycles:
-        if cycle["modes"]["E"] != "OAP":
+        if "decision" not in cycle:
             continue
-        v_x, v_y = a["E_vel"][cycle["cycle"] * steps]
-        for cand in cycle["candidates"]["E"]:
-            terms = cand["terms"]
-            if cand["label"] == "K":
-                assert terms["v_x0"] == min(v_x, P.v_x_steady)
-            elif "v_y0" in terms:
-                assert terms["v_y0"] == max(min(v_y, P.v_y_max), -P.v_y_max)
-                checked += 1
-    assert checked > 0
+        m = cycle["cycle"]
+        for j, name in enumerate(("E", "O")):
+            i = m * steps
+            measured = dict(zip(("p_x", "p_y"), a[name][i, :2])) | dict(zip(("v_x", "v_y"), a[f"{name}_vel"][i]))
+            start = cycle["initial_state"][name]
+            if m == 0:
+                assert set(start["source"].values()) == {"measured"}
+            for q, value in start["value"].items():
+                sources.add(start["source"][q])
+                if start["source"][q] == "measured":
+                    assert value == measured[q]
+                else:
+                    assert abs(value - measured[q]) <= getattr(P, f"delta_{q}")
+            previous = default_run.cycles[m - 1] if m else None
+            if previous and not previous["fallback"] and not previous.get("kept_previous"):
+                # A new selection in the previous cycle: its k = 1 point is the previous value.
+                path = default_run.planned[m - 1, j]
+                for q, col in (("p_x", 0), ("p_y", 1)):
+                    if start["source"][q] == "previous":
+                        assert start["value"][q] == path[1, col]
+            for cand in cycle["candidates"][name]:
+                terms = cand["terms"]
+                if cand["label"] == "K":
+                    assert terms["v_x0"] == max(0.0, min(start["value"]["v_x"], P.v_x_steady))
+                elif "v_y0" in terms:
+                    assert terms["v_y0"] == max(min(start["value"]["v_y"], P.v_y_max), -P.v_y_max)
+    assert sources == {"measured", "previous"}
 
 
 def test_commands_respect_input_limits(default_run):

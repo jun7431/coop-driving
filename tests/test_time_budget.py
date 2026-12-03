@@ -25,10 +25,10 @@ def run_with_delays(monkeypatch, overrides, plan_delay=None, select_delay=None):
     clock, cycle = Clock(), {"m": -1}
     plan, select = sim.Planners.plan, sim.select_pair
 
-    def timed_plan(self, name, state, obstacles):
+    def timed_plan(self, name, state, obstacles, *args, **kwargs):
         if name == "E":
             cycle["m"] += 1
-        result = plan(self, name, state, obstacles)
+        result = plan(self, name, state, obstacles, *args, **kwargs)
         clock.now += plan_delay(cycle["m"], name) if plan_delay else 0.0
         return result
 
@@ -49,9 +49,9 @@ def test_default_clock_is_simulated_time(monkeypatch):
 
     plan = sim.Planners.plan
 
-    def slow_plan(self, name, state, obstacles, peer=None):
+    def slow_plan(self, name, state, obstacles, peer=None, **kw):
         time.sleep(2 * load_config().planner.time_budget)
-        return plan(self, name, state, obstacles, peer=peer)
+        return plan(self, name, state, obstacles, peer=peer, **kw)
 
     monkeypatch.setattr(sim.Planners, "plan", slow_plan)
     result = run_simulation(load_config(["scene.T_sim=0.2"]))
@@ -152,3 +152,21 @@ def test_exhausted_previous_trajectory_enters_fallback(monkeypatch):
     assert all(c["kept_previous"] for c in result.cycles[1:P.N])
     assert all(c["fallback"] for c in result.cycles[P.N:])
     np.testing.assert_array_equal(result.planned[P.N - 1], result.planned[0])
+
+
+def test_kept_trajectory_gives_the_previous_value_at_the_current_time(monkeypatch):
+    """simulation.tex step 3 with a kept trajectory (team 2026-12-03): the previous value is the
+    kept trajectory's point at the current time, k = (t_m - t0) / h = 2, not its k = 1 point."""
+    late = 3
+    result = run_with_delays(monkeypatch, ["scene.T_sim=1.0"],
+                             plan_delay=lambda m, n: 0.06 if (m, n) == (late, "O") else 0.0)
+    assert result.cycles[late]["kept_previous"]
+    kept = result.planned[late]                  # tracked over cycle `late`, started at t_{late-1}
+    start = result.cycles[late + 1]["initial_state"]
+    checked = 0
+    for j, name in enumerate(("E", "O")):
+        for q, col in (("p_x", 0), ("p_y", 1)):
+            if start[name]["source"][q] == "previous":
+                assert start[name]["value"][q] == kept[j, 2, col]
+                checked += 1
+    assert checked > 0

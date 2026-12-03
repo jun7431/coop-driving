@@ -61,6 +61,8 @@ class FcpPlanner:
         return float(max(0.0, max(np.max(part) for part in parts)))
 
     def plan(self, p_x0: float, v_x0: float, p_y_cen: float, p_y_des: float) -> list[Candidate]:
+        # Sec. 2: the selected initial speed is clipped to [0, v_x_max] for all candidates.
+        v_x0 = max(0.0, min(v_x0, self.planner.v_x_max))
         return [self.plan_one(label, p_x0, v_x0, p_y_cen, p_y_des) for label in LABELS]
 
     def plan_one(self, label: str, p_x0: float, v_x0: float, p_y_cen: float, p_y_des: float) -> Candidate:

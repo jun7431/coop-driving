@@ -29,10 +29,10 @@ def traced_run(overrides, plan_delay=None):
     plans, controls = {}, {n: [] for n in sim.VEHICLES}
     plan, control = sim.Planners.plan, sim.control
 
-    def spy_plan(self, name, state, obstacles, peer=None):
+    def spy_plan(self, name, state, obstacles, peer=None, **kw):
         cycle[name] = cycle.get(name, -1) + 1
         plans[(cycle[name], name)] = (state, tuple(obstacles), peer)
-        result = plan(self, name, state, obstacles, peer=peer)
+        result = plan(self, name, state, obstacles, peer=peer, **kw)
         clock.now += plan_delay(cycle[name], name) if plan_delay else 0.0
         return result
 

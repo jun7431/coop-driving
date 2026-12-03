@@ -802,3 +802,52 @@ TODO(team, 나중에 다시 검토): 통신이 켜진 첫 cycle에서 deadline�
 - `cycles.json`의 `initial_state`는 그 주기에 계획한 차량만 기록(Fallback 차량 제외).
 - 테스트(사용자 승인 (a)): `test_comm_patterns.py`, `test_nocomm.py`, `test_time_budget.py::test_default_clock_is_simulated_time`의 `Planners.plan` 대리 함수가 추가 인자를 그대로 넘기도록 수정. 기대값 변경 없음.
 - 추가 테스트: `test_initial_state.py::test_each_vehicle_selects_from_its_own_previous_trajectory`(V2V 있음/없음).
+
+## 장면 grid 파일럿 50회 (2026-12-03)
+
+요청: grid 장면을 만들어 총 50회만 실행하고 모두 시각화. 코드·테스트·docs·`v3.toml`은 변경하지 않음. 실행은 `scripts/run_batch.py`(24 workers, 시뮬레이션 시계), 결과·스크립트는 `outputs/grid_pilot50/`.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 50회 구성: 장면 10개 × 통신 패턴 5개(1–5) | `outputs/grid_pilot50/gen_jobs.py` | team(사용자 선택) | 해당 없음 |
+| grid 축: `D_O` × `v0_O` × `D_obs`, 나머지는 기본값. 범위 `D_O` ∈ [−60, 120] m, `v0_O` ∈ [25, 40] m/s, `D_obs` ∈ [80, 220] m(2026-11-30 랜덤 장면과 같은 범위) | 같은 파일 | team(사용자 선택, 범위는 AI 제안을 승인) | 해당 없음 |
+| 각 축 10단계 등간격(`linspace`) → 전체 1000장면 | 같은 파일 `LEVELS` | AI-provisional | 해당 없음 |
+| 파일럿 10장면 선택: 장면 k는 단계 번호 (k, 3k mod 10, 7k mod 10). 각 축의 10단계가 한 번씩 나옴 | 같은 파일 `STEP_V`, `STEP_OBS` | AI-provisional | 해당 없음 |
+| 시각화: 50개 폴더 모두 `coop.viz.render_all(folder, gif=True)`(16 프로세스 병렬) | `outputs/grid_pilot50/render.py` | AI(사용자 요청) | 해당 없음 |
+
+결과(실행함): 50개 모두 종료(`ok`), 중단·오류 없음. 실행 5 s, 렌더링 1분 48초.
+- s00(`D_O=−60`, `v0_O=25`, `D_obs=80`): 5개 패턴 모두 0.9 s Fallback, 2.9 s E–S 접촉. S가 80 m 앞이라 장면 자체가 빡빡함(원인은 확인하지 않음).
+- s05(`D_O=40`, `v0_O≈33.3`, `D_obs≈157.8`): 패턴 1만 정상. 패턴 2는 3.0 s Fallback 후 5.99 s E–S 접촉(E가 좌측 변경 도중 2차로로 돌아옴), 패턴 3–5는 2.5 s Fallback(접촉 없음).
+- s06(`D_O=60`, `v0_O≈38.3`, `D_obs≈111.1`): 패턴 1·2·5 정상, 패턴 3은 2.0 s Fallback 후 3.9 s E–S 접촉, 패턴 4는 1.0 s Fallback(접촉 없음).
+- 나머지 7장면은 5개 패턴 모두 접촉·Fallback 없음.
+
+## 통신 패턴 비교용 장면 grid (2026-12-03)
+
+요청: 같은 장면에 5가지 통신 패턴을 돌려 결과를 비교할 장면 grid를 정하고 실행함. 코드·테스트·docs·`v3.toml`은 변경하지 않음. 위 "장면 grid 파일럿 50회"의 3축 grid보다 나중에 정한 것이며, 그 grid를 대체하는지는 사용자 확인이 필요함.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| grid 축 4개, 모두 등간격: `v0_E` 24–33 m/s(1 간격, 10개, 평균 28.5), `v0_O` 30–40 m/s(1 간격, 11개, 평균 35), `D_O` −100–100 m(10 간격, 21개, 평균 0), `D_obs` 50–250 m(10 간격, 21개, 평균 150). `v_obs`는 0으로 고정, 나머지는 기본값. 48,510 장면 × 5 패턴 = 242,550회 | `outputs/grid/gen_jobs.py` `AXES`, `V_OBS` | team(평균, 등간격, `D_obs` 범위, `D_O`·`D_obs` 간격, `v_obs` = 0은 사용자 지정. `v0_E`·`v0_O`·`D_O`의 폭은 AI 제안을 승인) | `scenario.tex` 4절 |
+| 음수 `D_O`는 O가 E보다 앞에서 출발하는 장면(`p_x^O = −D_O`) | 같은 파일 `AXES` | team | `scenario.tex` 4절(1절 그림은 O가 E 뒤인 기본 장면 그대로) |
+| 범위는 실행 결과와 무관하게 정함. 패턴이 달라도 결과가 같은 장면(음수 `D_O`)과, 통신과 무관하게 Fallback·접촉이 나는 가까운 `D_obs`(50–90 m)도 포함. Fallback 동작도 비교 대상 | 같은 파일 | team | `scenario.tex` 4절 |
+| 출력 폴더는 패턴별: `outputs/100_0`, `75_25`, `50_50`, `25_75`, `0_100`. 이름은 통신 % _ 비통신 %이며 패턴 1–5에 해당. 장면 이름(`s00000`–`s48509`)은 다섯 폴더에서 같음 | `outputs/grid/gen_jobs.py:PATTERNS`, `jobs` | team(폴더와 이름은 사용자가 만듦) / 장면 이름은 AI-provisional | 해당 없음 |
+| 실행 중 작업 트리가 바뀌어도 모든 run이 같은 코드·config를 쓰도록, `src/`와 `scripts/run_batch.py`의 사본(`outputs/grid/snapshot/`, 커밋 663e6c7, `src/`는 origin/main b66f9b2와 같음)으로 실행. 로그는 전부 저장(`metrics.json`, `cycles.json`, `steps.npz`), 24 workers | `outputs/grid/snapshot/`, `outputs/grid/run_*.log` | AI-provisional | 해당 없음 |
+
+바뀐 경과(같은 날):
+- 처음 정한 grid는 5축(`D_O`·`D_obs` 20 간격 11개씩, `v_obs` 0·10 m/s), 26,620 장면 × 5 = 133,100회였음. 16:38에 실행을 시작했으나 사용자가 `D_O`·`D_obs` 간격을 10 m로, `v_obs`를 0으로 바꿔 16:46에 중단함.
+- 중단 시점까지의 결과(`100_0` 4,820회)와 그때의 jobs·로그는 `outputs/OLD/grid_v1_stopped/`로 옮겼다가 사용자 승인으로 삭제함(2.9 GB). `outputs/OLD/`의 다른 폴더는 그대로 둠.
+
+검증(실행함):
+- 생성 결과: 48,510 장면, 축별 평균 28.5 / 35 / 0 / 150, 간격 일정, 다섯 jobs 파일의 장면 이름이 같음.
+- 범위를 정하기 전 임시 폴더에서 돌린 시험 실행 5,904회(음수 `D_O`, `D_obs` 40–400 m 포함)와 처음 grid의 무작위 10개 장면 × 5 패턴 50회에서 중단·오류 없음.
+- 참고: O를 150 m 뒤에 둔 장면에서 `D_obs` 40–80 m는 Fallback 또는 접촉, 100 m 이상은 정상. `D_O` ≤ −20 m인 360개 장면은 패턴 1·3·5의 결과 유형이 같았음.
+
+본 실행: 2026-12-03 16:47에 시작(패턴 순서 `100_0` → `75_25` → `50_50` → `25_75` → `0_100`). 결과와 종료 여부는 실행이 끝난 뒤 여기에 적음.
+
+docs 반영: 사용자 요청으로 `scenario.tex`에 4절 "Scene Grid"를 추가함(축별 범위·간격·개수 표, 장면·실행 수, 음수 `D_O`의 뜻, 범위를 결과와 무관하게 정한다는 점). 5가지 패턴의 정의는 `simulation.tex` 1절을 가리키기만 함. 출력 폴더 이름, 실행 시간, worker 수는 문서에 넣지 않음. LaTeX 엔진이 없어 빌드는 하지 않았고 중괄호·`\begin`/`\end`·`$` 짝만 확인함.
+
+사용자가 직접 고침(같은 날): `scenario.tex`에 5절 "Fallback Mode"(내용은 TODO)를 추가하고, `simulation.tex` 2절 Log 항목의 참조를 "`scenario.tex`, Sec. 5"로 바꿈. 4절이 grid 절이 되면서 생긴 참조 문제는 이것으로 해결됨.
+
+정하지 않은 것:
+- 5 패턴 비교 기준(2026-12-02 기준을 그대로 쓸지).
+- `scenario.tex` 5절 "Fallback Mode"의 내용(사용자가 TODO로 둠).

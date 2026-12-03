@@ -31,7 +31,7 @@ def test_initial_state_matches_scenario(config):
     W = config.scene.W_lane
     assert (world.E.p_x, world.E.p_y, world.E.psi, world.E.v) == (0, 0, 0, 30)
     assert (world.O.p_x, world.O.p_y, world.O.psi, world.O.v) == (-100, W, 0, 35)
-    assert (world.S.p_x, world.S.p_y, world.S.v_x) == (400, 0, 0)
+    assert (world.S.p_x, world.S.p_y, world.S.v_x) == (150, 0, 0)
 
 
 def test_current_lane_switches_after_half_lane(config):

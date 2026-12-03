@@ -6,7 +6,7 @@
 v0_E = 30.0              # E initial speed; p_x=0, lane 2
 D_O = 100.0              # O starts at p_x=-D_O
 v0_O = 35.0              # O initial speed, lane 1
-D_obs = 400.0            # S starts at p_x=D_obs, lane 2
+D_obs = 150.0            # S starts at p_x=D_obs, lane 2
 v_obs = 0.0              # S constant speed (stopped)
 D_turn = 2000.0          # left-turn point of E; sets its preferred lane only
 lane_E = 2

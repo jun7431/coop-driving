@@ -854,4 +854,17 @@ docs 반영: 사용자 요청으로 `scenario.tex`에 4절 "Scene Grid"를 추�
 - grid를 언제, 어떤 코드로 실행할지(PR #10을 합치기 전인지 뒤인지).
 - 5 패턴 비교 기준(2026-12-02 기준을 그대로 쓸지).
 - `scenario.tex` 5절 "Fallback Mode"의 내용(사용자가 TODO로 두고 보류함).
-- `D_obs` 기본값: `scenario.tex` 2절 표는 92419ae에서 400 m → 150 m로 바뀌었고, `configs/v3.toml`의 `scene.D_obs`와 `tests/test_config.py::test_defaults_match_docs`의 기대값은 400 m 그대로임. grid는 장면마다 `D_obs`를 지정하므로 영향이 없음. config와 테스트 기대값을 docs에 맞추는 것은 이 작업 범위 밖이며 승인이 필요함.
+
+## `D_obs` 기본값 150 m를 config에 반영 (2026-12-03)
+
+`scenario.tex` 2절 표의 `D_obs` 기본값이 92419ae에서 400 m → 150 m로 바뀌었는데 config와 테스트는 400 m였음. 사용자가 config와 테스트 기대값을 docs에 맞추기로 정함(A안. B안은 docs를 400 m로 되돌리는 것).
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| `scene.D_obs` 기본값 400 → 150 m | `configs/v3.toml:[scene]` | team(A안) | 반영됨(`scenario.tex` 2절) |
+| 기본값을 확인하는 테스트 기대값 400 → 150: `test_config.py::test_defaults_match_docs`, `test_scene.py::test_initial_state_matches_scenario`(S의 처음 `p_x`). 둘째는 A안을 고를 때 이름을 들지 않았으나 같은 기본값이라 함께 바꿈 | `tests/test_config.py`, `tests/test_scene.py` | team(A안) | 해당 없음 |
+| README의 기준 장면 설명 "S는 E 앞 400 m" → 150 m | `README.md` | AI(문서 값 그대로) | 해당 없음 |
+
+검증(실행함): 전체 테스트 344개 통과. 기대값을 바꾼 테스트는 위 두 개뿐이고, 기본 장면을 쓰는 나머지 테스트는 기대값 변경 없이 통과함.
+
+영향: 장면 grid는 장면마다 `D_obs`를 지정하므로 달라지지 않음. `D_obs`를 지정하지 않는 실행(`coop simulate` 기본 실행 등)은 S가 150 m 앞에서 시작함. 2절 표의 근거 칸("S does not constrain the first decision of E")이 150 m에서도 맞는지는 확인하지 않음.

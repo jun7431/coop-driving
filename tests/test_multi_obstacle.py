@@ -61,7 +61,7 @@ def lane_change_scene(config, label, lane):
     scene = config.scene
     p_cen, p_tar = lane_centre(scene, lane), lane_centre(scene, lane - SIGMA[label])
     vehicle = VehicleState(0.0, p_cen, 0.0, config.planner.v_x_steady)
-    centre = [ObstacleState(118.0, p_cen, 0.0)]
+    centre = [ObstacleState(127.0, p_cen, 0.0)]
     targets = [ObstacleState(-9.0, p_tar, 25.5), ObstacleState(52.0, p_tar, 4.0)]
     return vehicle, centre, targets, p_cen, p_tar
 

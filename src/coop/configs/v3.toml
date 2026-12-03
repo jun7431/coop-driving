@@ -53,7 +53,7 @@ a_y_soft = 1.0           # PROVISIONAL
 v_y_max = 1.5            # PROVISIONAL
 eps_y = 0.1              # PROVISIONAL
 d_1 = 0.8                # PROVISIONAL
-d_2 = 2.5                # PROVISIONAL
+d_2 = 2.75              # simulation.tex: (W_E + W_S)/2 + m_y
 d_x_margin = 10.0        # PROVISIONAL
 d_safe = 15.0            # PROVISIONAL
 delta_p_x = 0.5          # simulation.tex Sec. 3: initial-state tolerances (initial tuning values)
@@ -64,7 +64,7 @@ time_budget = 0.05       # system_overview.tex: planning + selection deadline pe
 
 [selection]              # cooperative_decision_making.tex
 m_x = 10.0               # PROVISIONAL
-m_y = 0.5                # PROVISIONAL
+m_y = 0.75               # simulation.tex
 tie_atol = 1e-6          # team Q2 (absolute tolerance); value AI-provisional
 
 [solver]                 # team Q1: optimal_inaccurate accepted if re-verified

@@ -17,7 +17,7 @@ def test_defaults_match_docs():
     assert (scene.dt_sim, planner.h, planner.N) == (0.01, 0.1, 50)
     assert scene.v_max == planner.v_x_max == 40
     assert (planner.a_x_max, planner.a_x_soft, planner.k_target) == (6, 2, 30)
-    assert (planner.d_2, selection.m_y, selection.m_x, planner.d_safe) == (2.5, 0.5, 10, 15)
+    assert (planner.d_2, selection.m_y, selection.m_x, planner.d_safe) == (2.75, 0.75, 10, 15)
     # controller.tex Sec. 1
     ctrl, vehicle = config.controller, config.vehicle
     assert (ctrl.accel_scale, ctrl.delta_max, vehicle.wheelbase, vehicle.l_r, ctrl.a_y_lim) == (6, 0.5, 2.8, 1.4, 3)

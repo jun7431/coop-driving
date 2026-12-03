@@ -249,7 +249,7 @@ class CostConfig:
 
 @dataclass(frozen=True)
 class CommunicationConfig:
-    """Team extension, not in docs/: from t = 0 the vehicles communicate for on_time (the
+    """simulation.tex Sec. 1 (T_on, T_off): from t = 0 the vehicles communicate for on_time (the
     delay-free V2V of docs/), then not at all for off_time, and so on to the end of the run
     (simulation.communicating). off_time = 0 is the run of docs/, on_time = 0 a run without
     communication."""

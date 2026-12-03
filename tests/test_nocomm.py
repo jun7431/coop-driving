@@ -1,4 +1,4 @@
-"""Run without communication (team extension, not in docs/; notes/decisions_log.md):
+"""Run without communication (simulation.tex Sec. 1; notes/decisions_log.md):
 communication.on_time = 0 exchanges nothing. Each vehicle sees the other as a
 non-communicating vehicle, selects its own lowest-cost feasible candidate, and enters
 Fallback or keeps its previous trajectory on its own. Runs that switch between the two
@@ -84,7 +84,7 @@ def test_communication_can_be_switched_off(independent):
 
 
 def test_communication_delay_is_not_a_config_key():
-    # Team: a delay below planner.h needs no model, a longer one is a run without communication.
+    # Team: a delay of at most planner.h needs no model, a longer one is a run without communication.
     with pytest.raises(ValueError, match="tau"):
         load_config(["communication.tau=0.05"])
 

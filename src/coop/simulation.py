@@ -4,7 +4,7 @@ Every planning period h the vehicles plan from the measured state, select a pair
 (or enter Fallback), and the controller tracks the selected trajectories for
 h / dt_sim simulation steps. Contact and road departure are recorded only.
 
-Team extension, not in docs/ (communication.on_time, communication.off_time): in a cycle
+Communication (simulation.tex Sec. 1; communication.on_time, communication.off_time): in a cycle
 without communication nothing is exchanged and each vehicle selects for itself; see
 communicating and plan_alone.
 """
@@ -229,7 +229,7 @@ def covers_next_period(timed: dict[str, TimedTrajectory], names, t_m: float, P) 
 
 
 def communicating(m: int, config: Config) -> bool:
-    """Team extension, not in docs/: whether the vehicles communicate in planning cycle m.
+    """simulation.tex Sec. 1, Communication: whether the vehicles communicate in planning cycle m.
     From cycle 0, communication.on_time with V2V, then off_time without, repeated."""
     h = config.planner.h
     n_on, n_off = round(config.communication.on_time / h), round(config.communication.off_time / h)
@@ -283,7 +283,7 @@ def plan_jointly(planners: Planners, states: dict, obstacles, timed: dict, t_m: 
 
 def plan_alone(planners: Planners, names, states: dict, obstacles, timed: dict, t_m: float,
                config: Config, clock) -> tuple[dict, dict, dict]:
-    """Team extension, not in docs/ (notes/decisions_log.md): a cycle without communication,
+    """simulation.tex Sec. 1 (details: notes/decisions_log.md): a cycle without communication,
     or one in which the other vehicle is in Fallback Mode. No V2V exchange, no joint selection.
 
     Each vehicle in ``names`` plans from its measured state, with the other vehicle seen as a
@@ -331,11 +331,12 @@ def run_simulation(config: Config, clock=instant) -> SimulationResult:
     With the default clock that time is zero, so the deadline is met in every cycle; a caller
     that wants planning to take time passes its own clock (tests/test_time_budget.py).
 
-    Team extension, not in docs/: a cycle is planned jointly (plan_jointly) only if the
-    vehicles communicate in it (communicating) and neither is in Fallback Mode; otherwise each
-    vehicle that is not in Fallback plans alone (plan_alone). Nothing of an earlier cycle is
-    carried over a change of the communication state but each vehicle's own last selected
-    trajectory. A vehicle in Fallback stays in it until the end of the run."""
+    simulation.tex Sec. 1 and team decisions (notes/decisions_log.md): a cycle is planned
+    jointly (plan_jointly) only if the vehicles communicate in it (communicating) and neither
+    is in Fallback Mode; otherwise each vehicle that is not in Fallback plans alone
+    (plan_alone). Nothing of an earlier cycle is carried over a change of the communication
+    state but each vehicle's own last selected trajectory. A vehicle in Fallback stays in it
+    until the end of the run."""
     started = wallclock.perf_counter()
     scene, seed = sample_scene(config)
     config = type(config)(**{**{f: getattr(config, f) for f in config.__dataclass_fields__}, "scene": scene})

@@ -1,4 +1,4 @@
-"""Communication patterns (team extension, not in docs/; notes/decisions_log.md):
+"""Communication patterns (simulation.tex Sec. 1; notes/decisions_log.md):
 from t = 0 the vehicles communicate for communication.on_time, then not for off_time, repeated.
 A cycle with communication follows docs/ (joint selection); one without follows the rules of
 test_nocomm.py. Team decisions at a change of state: a vehicle in Fallback stays in it and the

@@ -44,6 +44,9 @@ otherwise it selects FCP. Cooperative selection supports FCP--FCP and FCP--OAP
 \textbf{Assumptions:} complete V2V sharing of $\mathcal T_v,\mathcal J_v$; zero
 communication delay and state-estimation error; equal cost scales; identical
 decision rules and common-time-aligned trajectories (planning itself is decentralized).
+The rules of this document apply only to planning cycles with communication
+(\texttt{system\_overview.tex}); in a cycle without communication no pair is selected
+(\texttt{simulation.tex}, Sec.~1).
 \[
 N=50,\qquad h=T_{\mathrm{plan}}=0.1\,\mathrm{s},\qquad
 T_{\mathrm{horizon}}=Nh=5\,\mathrm{s}.

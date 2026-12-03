@@ -720,3 +720,36 @@ A안으로 다시 만든 파일: `verdicts_cost.csv`, `verdicts_tau0.05.csv`, `c
 - 그림에는 통신 상태를 표시하지 않음(기존 그림은 전환 run에서도 그려짐). `compute_time.png`는 기본 실행에서 0만 그림.
 - 같은 장면에 5가지 패턴을 돌려 비교하는 실행기와 1000개 장면 grid search는 다음 작업.
 - 통신 cycle에서 두 차량이 모두 OAP이면 기존대로 실행을 멈춤(`UnsupportedSelection`).
+
+### docs 반영 (2026-12-03)
+
+요청: 사용자가 준 수정 표(8곳)대로 `docs/` 네 문서를 고침. AGENTS.md는 `docs/`를 팀만 고치게 하지만 이번에는 사용자가 직접 요청함. `system_overview.tex`와 `cooperative_decision_making.tex`는 팀원(CYRyu00)이 쓴 문서라 문장 추가만 함.
+
+| 문서 | 위치 | 반영한 결정 |
+|---|---|---|
+| `system_overview.tex` | 1절 Assumptions | 통신은 이상적 통신 또는 비통신. 지연 < 0.1 s는 이상적 통신, 그보다 길면 비통신 취급 |
+| `system_overview.tex` | 2절 Execution and replanning | 비통신에서는 50 ms 규칙을 차량별로 적용 |
+| `cooperative_decision_making.tex` | 1절 Assumptions | 이 문서의 규칙은 통신 cycle에만 적용 |
+| `scenario.tex` | 1절 셋째 항목, 3절 Ahead | 비통신 cycle에서는 E와 O가 서로에게 비통신 차량 |
+| `scenario.tex` | 2절 표 | `T_sim` 12 s |
+| `simulation.tex` | 1절 첫 문단 | 12 s(120 cycle). cycle별 통신 상태와 T_on, T_off 반복(config). 교환은 통신 cycle에서만 |
+| `simulation.tex` | 1절 2~4단계 | 비통신 cycle의 mode·장애물 취급·자기 선택·동률 순서·차량별 Fallback, Fallback 유지(1번 A안), 측정 상태 예측(2번 A안) |
+
+문서에 `[Provisional]`로 표시한 것: T_on, T_off가 T_plan의 정수배라는 조건, 상대 차량에 그 차량의 길이를 쓰는 것.
+
+같은 날 추가로 반영(사용자 결정):
+
+| 결정 | 문서, 위치 | 누가 정함 |
+|---|---|---|
+| 지연이 정확히 h인 경우는 이상적 통신으로 처리. h 이하는 이상적 통신, h 초과는 비통신. 지연을 모델링하지 않으므로 코드 변경 없음 | `system_overview.tex` 1절 Assumptions("at most") | team |
+| 5가지 패턴 (T_on, T_off) = (4, 0), (3, 1), (2, 2), (1, 3), (0, 4) s. 패턴 1이 기본값 | `simulation.tex` 1절 첫 문단 | team |
+| 계산 시간은 시뮬레이션 시간으로만 셈: 계획과 선택에 시간이 걸리지 않아 모든 cycle이 50 ms 기한을 지키고, 실제 계산 시간은 run에 영향을 주지 않음. "computation time of planner is considered"를 대체 | `simulation.tex` 1절 첫 문단 | team |
+| 사이클마다 통신 상태를 기록(`cycles.json`의 `communication`) | `simulation.tex` 2절 Log | team |
+
+TODO(team, 나중에 다시 검토): 통신이 켜진 첫 cycle에서 deadline을 넘기는 경우.
+- 상황: 비통신 cycle 다음의 통신 cycle에서 계획 + 선택이 50 ms를 넘기면 "이전 궤적 유지" 규칙이 적용되는데, 이때 이전 궤적은 두 차량이 각자 따로 고른 것이라 쌍 충돌 검사를 거치지 않았음.
+- 지금 코드: 3번 A안대로 각자 이전 궤적을 유지함(`simulation.py:plan_jointly`, 테스트 `test_comm_patterns.py::test_late_first_cycle_with_communication_keeps_each_own_trajectory`). 대안이었던 B안은 Fallback 진입.
+- docs에는 적지 않음. 사용자가 TODO로 남기고 나중에 다시 보기로 함(2026-12-03).
+- 참고: 계산 시간을 시뮬레이션 시간으로만 세므로 기본 실행에서는 이 경우가 일어나지 않고, `clock` 인자로 지연을 넣을 때만 일어남.
+
+검증: LaTeX 엔진이 없어 빌드는 하지 않음. 네 파일의 중괄호 짝, `\begin`/`\end` 짝, 쓰인 매크로(`\prov`, `\succ`) 정의만 확인함. 쪽수 넘침 여부는 확인하지 못함.

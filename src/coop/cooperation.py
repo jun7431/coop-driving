@@ -16,7 +16,7 @@ ORDER_OAP = ("K", "R", "L")
 ORDER_FCP_WITH_OAP = ("D", "C", "A")
 ORDER_FRONT = ("C", "A", "D")
 ORDER_REAR = ("C", "D", "A")
-# Team extension, not in docs/ (a cycle without communication): order of a vehicle that
+# Cycle without communication (simulation.tex Sec. 1, Select): order of a vehicle that
 # selects alone, among its own minimum-cost candidates.
 ORDER_ALONE = {Mode.OAP: ("K", "R", "L"), Mode.FCP: ("C", "D", "A")}
 
@@ -55,7 +55,7 @@ class Decision:
 
 @dataclass(frozen=True)
 class OwnDecision:
-    """Selection of one vehicle without communication (team extension, not in docs/)."""
+    """Selection of one vehicle without communication (simulation.tex Sec. 1, Select)."""
     fallback: bool
     label: str | None
     minimizers: tuple[str, ...] = ()
@@ -127,7 +127,7 @@ def select_pair(E: VehiclePlan, O: VehiclePlan, config: SelectionConfig) -> Deci
 
 
 def select_own(plan: VehiclePlan, config: SelectionConfig) -> OwnDecision:
-    """Team extension, not in docs/ (a cycle without communication): a vehicle selects its
+    """Cycle without communication (simulation.tex Sec. 1, Select): a vehicle selects its
     own feasible candidate of lowest cost; ties within tie_atol follow ORDER_ALONE. With no
     feasible candidate this vehicle alone enters Fallback Mode."""
     cands = plan.feasible()

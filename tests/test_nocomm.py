@@ -1,7 +1,8 @@
 """Run without communication (team extension, not in docs/; notes/decisions_log.md):
-communication.enabled = false exchanges nothing. Each vehicle sees the other as a
+communication.on_time = 0 exchanges nothing. Each vehicle sees the other as a
 non-communicating vehicle, selects its own lowest-cost feasible candidate, and enters
-Fallback or keeps its previous trajectory on its own. enabled = true is the loop of docs/."""
+Fallback or keeps its previous trajectory on its own. Runs that switch between the two
+states are in test_comm_patterns.py."""
 import json
 import warnings
 from types import SimpleNamespace
@@ -14,9 +15,9 @@ from coop.config import load_config
 from coop.cooperation import VehiclePlan, select_own
 from coop.planners.common import Candidate
 from coop.scene import Mode, ObstacleState, VehicleState, current_lane
-from coop.simulation import Planners, run_simulation, save_outputs, summary
+from coop.simulation import Planners, communicating, run_simulation, save_outputs, summary
 
-OFF = "communication.enabled=false"
+OFF = ("communication.on_time=0.0", "communication.off_time=4.0")
 LATE = 0.06          # above planner.time_budget
 BLOCKED_E = ["scene.D_obs=20.0", "scene.T_sim=1.0"]      # S too close: E has no feasible candidate
 
@@ -66,28 +67,20 @@ def is_fallback_reference(tracked, t_m, state, centre, planner):
 
 @pytest.fixture(scope="module")
 def independent():
-    return traced_run([OFF, "scene.T_sim=3.0", "scene.v_obs=10.0"])
+    return traced_run([*OFF, "scene.T_sim=3.0", "scene.v_obs=10.0"])
 
 
 @pytest.fixture(scope="module")
 def blocked():
-    return traced_run([OFF, *BLOCKED_E])
+    return traced_run([*OFF, *BLOCKED_E])
 
 
 # --- configuration -------------------------------------------------------------------------
 
-def test_default_is_with_communication():
-    assert load_config().communication.enabled is True
-
-
-def test_communication_can_be_switched_off():
-    assert load_config([OFF]).communication.enabled is False
-
-
-@pytest.mark.parametrize("value", ["0", "1", '"false"', "0.0"])
-def test_invalid_enabled_is_rejected(value):
-    with pytest.raises(ValueError):
-        load_config([f"communication.enabled={value}"])
+def test_communication_can_be_switched_off(independent):
+    config = load_config(OFF)
+    assert not any(communicating(m, config) for m in range(round(config.scene.T_sim / config.planner.h)))
+    assert not any(c["communication"] for c in independent.result.cycles)
 
 
 def test_communication_delay_is_not_a_config_key():
@@ -260,14 +253,14 @@ def test_with_communication_the_same_scene_stops_both_vehicles():
 
 def test_oap_oap_runs_without_communication():
     """No joint rule is needed: the scene that stops a V2V run (OAP-OAP) runs here."""
-    run = traced_run([OFF, "scene.lane_O=2", "scene.D_O=20.0", "scene.T_sim=0.5"])
+    run = traced_run([*OFF, "scene.lane_O=2", "scene.D_O=20.0", "scene.T_sim=0.5"])
     assert all(c["modes"] == {"E": "OAP", "O": "OAP"} for c in run.result.cycles)
     assert all(None not in c["decision"]["pair"] for c in run.result.cycles)
 
 
 def test_late_vehicle_alone_keeps_its_previous_trajectory():
     late_cycle = 3
-    run = traced_run([OFF, "scene.T_sim=0.6"],
+    run = traced_run([*OFF, "scene.T_sim=0.6"],
                      plan_delay=lambda m, name: LATE if (m, name) == (late_cycle, "O") else 0.0)
     result, h = run.result, run.result.config.planner.h
     for m, cycle in enumerate(result.cycles):
@@ -289,7 +282,7 @@ def test_late_vehicle_alone_keeps_its_previous_trajectory():
 
 
 def test_late_vehicle_without_previous_trajectory_enters_fallback_alone():
-    run = traced_run([OFF, "scene.T_sim=0.5"],
+    run = traced_run([*OFF, "scene.T_sim=0.5"],
                      plan_delay=lambda m, name: LATE if (m, name) == (0, "O") else 0.0)
     result = run.result
     assert result.fallback_times == {"E": None, "O": 0.0}
@@ -299,7 +292,7 @@ def test_late_vehicle_without_previous_trajectory_enters_fallback_alone():
 
 
 def test_same_configuration_reproduces_the_run(independent):
-    again = traced_run([OFF, "scene.T_sim=3.0", "scene.v_obs=10.0"])
+    again = traced_run([*OFF, "scene.T_sim=3.0", "scene.v_obs=10.0"])
     for key, value in independent.arrays.items():
         assert np.array_equal(value, again.arrays[key])
 
@@ -313,7 +306,7 @@ def test_outputs_and_figures_of_a_run_with_one_vehicle_in_fallback(blocked, tmp_
 
     save_outputs(blocked.result, tmp_path)
     metrics = json.loads((tmp_path / "metrics.json").read_text())
-    assert metrics["config"]["communication"] == {"enabled": False}
+    assert metrics["config"]["communication"] == {"on_time": 0.0, "off_time": 4.0}
     assert metrics["summary"] == json.loads(json.dumps(summary(blocked.result)))
     assert metrics["summary"]["fallback_time_by_vehicle"] == {"E": 0.0, "O": None}
     render_all(tmp_path, gif=True)

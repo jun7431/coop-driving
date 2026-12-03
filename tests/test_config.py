@@ -9,9 +9,9 @@ from coop.config import DEFAULT_CONFIG, load_config
 def test_defaults_match_docs():
     config = load_config()
     scene, planner, selection = config.scene, config.planner, config.selection
-    # scenario.tex Sec. 2
+    # scenario.tex Sec. 2; T_sim is the team value of 2026-12-03 (scenario.tex: 15 s)
     assert (scene.v0_E, scene.D_O, scene.v0_O, scene.D_obs, scene.v_obs) == (30, 100, 35, 400, 0)
-    assert (scene.W_lane, scene.L_E, scene.W_E, scene.T_sim) == (3.6, 5, 2, 15)
+    assert (scene.W_lane, scene.L_E, scene.W_E, scene.T_sim) == (3.6, 5, 2, 12)
     assert [scene.lane_center(n) for n in (1, 2, 3)] == [3.6, 0.0, -3.6]
     # simulation.tex Sec. 1 and 3
     assert (scene.dt_sim, planner.h, planner.N) == (0.01, 0.1, 50)

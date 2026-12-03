@@ -683,3 +683,40 @@ A안으로 다시 만든 파일: `verdicts_cost.csv`, `verdicts_tau0.05.csv`, `c
 하지 않은 것:
 - `outputs/tau0.05`, `outputs/tau0.10`과 `outputs/demo_comparison/`의 τ 비교 스크립트·결과는 그대로 둠(git 밖, 삭제는 팀 결정).
 - `feat/comm-delay`, `feat/nocomm-baseline` 브랜치는 그대로 둠(참고용).
+
+## 통신 패턴(통신/비통신 전환), 실행 길이 12 s, 시뮬레이션 시간 시계 (2026-12-03)
+
+요청: 팀이 통신 모드를 "지연 없는 이상적 통신"과 "비통신" 둘로 정함(지연 < h는 이상적 통신과 같고, 지연 > h는 비통신 취급). 이를 검증하려고 한 run 안에서 두 상태를 번갈아 쓰는 5가지 패턴을 만들고, 같은 장면에서 5가지를 비교함. 실행 길이는 15 s에서 12 s로 줄임(같은 날 12 s → 8 s → 12 s로 바뀌어 12 s로 확정). 계산 시간은 실제 시계로 재지 않고 시뮬레이션 안의 시간만 씀. `feat/nocomm`(13f5b49)에서 분기한 `feat/comm-patterns`에서 작업.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 통신 상태는 planning cycle마다 "통신" 또는 "비통신". t = 0부터 `on_time` 동안 통신, 이어서 `off_time` 동안 비통신을 run 끝까지 반복 | `simulation.py:communicating` | team | 미반영 |
+| 5가지 패턴 (통신 s, 비통신 s): 1 = (4, 0), 2 = (3, 1), 3 = (2, 2), 4 = (1, 3), 5 = (0, 4). 12 s에서 4 s 주기가 3회 반복됨 | `configs/v3.toml` `[communication]` 주석 | team | 미반영 |
+| config 키: `communication.on_time`, `communication.off_time`(초). `enabled`는 삭제(주면 알 수 없는 키로 ValueError). 둘 다 0 이상, 둘 다 0은 불가, `planner.h`의 정수배. 기본값은 (4.0, 0.0) = 항상 통신 | `config.py:CommunicationConfig`, `Config.__post_init__` | team(4번 A안) / 검증 조건은 AI-provisional | 미반영 |
+| 전환은 cycle 경계에서만 일어남. cycle m의 상태는 t_m이 속한 구간의 상태 | `simulation.py:communicating` | AI-provisional(사용자에게 알림) | 미반영 |
+| 통신 cycle은 docs의 쌍 선택, 비통신 cycle은 2026-12-02의 무통신 규칙(상대를 비통신 차량으로, 자기 후보 선택, Fallback·deadline 차량별)을 그대로 씀 | `simulation.py:plan_jointly`, `plan_alone` | team | 미반영(비통신 규칙이 docs에 없음) |
+| Fallback은 통신 상태가 바뀌어도 run 끝까지 유지. 한 대만 Fallback이면 남은 차량은 통신 cycle에서도 그 차량을 비통신 차량으로 보고 혼자 선택 | `simulation.py:run_simulation` | team(1번 A안) | 미반영 |
+| 통신이 꺼진 첫 cycle부터 상대는 측정 상태에서 등속 예측. 마지막으로 받은 궤적은 쓰지 않음 | `simulation.py:plan_alone` | team(2번 A안) | 미반영 |
+| 통신 cycle에서 deadline을 넘기면 두 차량 모두 각자 마지막으로 선택한 궤적을 유지(각자의 t₀ 그대로). 직전이 비통신 cycle이면 이 둘은 쌍 충돌 검사를 거치지 않은 궤적임. 한 대라도 유지할 궤적이 없거나 horizon이 끝났으면 둘 다 Fallback | `simulation.py:plan_jointly`, `covers_next_period` | team(3번 A안) / "한 대라도 없으면 둘 다 Fallback"은 기존 3-a의 적용 | 미반영 |
+| 실행 길이 `scene.T_sim` 15 s → 12 s (120 cycle) | `configs/v3.toml` | team | 미반영(`scenario.tex`, `simulation.tex`는 15 s) |
+| 계산 시간은 시뮬레이션 안의 시간으로만 잼. `run_simulation`의 기본 시계는 계획과 선택에 시간이 걸리지 않는 시계(`instant`)라서 기본 실행에서는 모든 cycle의 `compute_time`이 0이고 deadline을 넘기지 않음. 50 ms 규칙(이전 궤적 유지, Fallback)은 코드에 그대로 있고 `clock` 인자로 지연을 넣을 때만 작동함. 앞의 "계획 시간 budget (50 ms)"(2026-11-11)의 실제 시계 측정을 대체 | `simulation.py:instant`, `run_simulation` | team(실제 시간을 쓰지 않음) / 기본 계산 시간 0은 AI-provisional(그 귀결) | 미반영(`simulation.tex` 1절은 "computation time of planner is considered") |
+| `wall_time_s`(run 전체에 걸린 실제 시간)는 기록용으로만 남김. 결과에 영향을 주지 않음 | `simulation.py:SimulationResult.wall_time` | AI-provisional: 로그 | 해당 없음 |
+| 로그: 모든 cycle에 `communication`(bool)과 `fallback_vehicles`를 기록. 통신 cycle에도 `kept_previous_vehicles`를 기록. summary에 `communication_cycles` 추가. `fallback_time_by_vehicle`, `fallback_cause_by_vehicle`는 항상 차량별 값 | `simulation.py:run_simulation`, `summary` | AI-provisional: 로그 형식 | 해당 없음 |
+| 구현: `run_simulation`과 `run_independent` 두 루프를 하나로 합침. cycle마다 `plan_jointly` 또는 `plan_alone`을 부름 | `simulation.py` | AI(구현 방식) | 해당 없음 |
+
+테스트 변경(사용자 승인):
+- 기대값 15 s / 150 cycle → 12 s / 120 cycle: `test_config.py::test_defaults_match_docs`, `test_simulation_loop.py::test_cycles_start_every_planning_period`, `::test_outputs_are_written_to_a_new_directory`.
+- `tests/test_nocomm.py`: `enabled` 키 검사 3개(`test_default_is_with_communication`, `test_communication_can_be_switched_off`, `test_invalid_enabled_is_rejected`)를 새 키 기준으로 바꿈. 무통신 지정은 `on_time=0.0`, `off_time=4.0`. 저장된 config 기대값은 `{"on_time": 0.0, "off_time": 4.0}`.
+- `tests/test_comm_patterns.py` 추가(25개): 5가지 패턴의 cycle별 상태, 잘못된 값 거부, 전환 run에서 cycle별 선택 방식, 1번·2번·3번 A안, 출력과 그림.
+- `tests/test_time_budget.py::test_default_clock_is_simulated_time` 추가: 계획이 실제로 100 ms씩 걸려도 기본 실행의 `compute_time`은 0이고 deadline을 넘기지 않음.
+
+검증(실행함):
+- 전체 테스트 322개 통과, 3회 연속. 실제 시계 때문에 흔들리던 `test_simulation_loop.py::test_same_configuration_reproduces_the_run`은 단독 실행에서도 통과.
+- 시계 고정(`clock = 0`), `T_sim = 8`로 네 장면(기본, 움직이는 S, 추가 장애물 2대, `D_obs = 20`)을 실행해 13f5b49와 비교(시계 기본값을 바꾸기 전에 실행). 항상 통신 (4, 0)은 `enabled = true`와, 항상 비통신 (0, 4)는 `enabled = false`와 `steps` 배열, `planned`, 후보 경로, 선택 label, Fallback 시각·원인이 모두 같음.
+- 기본 장면(12 s)에서 5가지 패턴을 기본 시계로 두 번씩 실행: 두 번의 `steps` 배열과 `cycles`가 완전히 같음. 통신 cycle 수 120, 90, 60, 30, 0. 전환 시각은 패턴 2가 3, 4, 7, 8, 11 s, 패턴 3이 2, 4, 6, 8, 10 s, 패턴 4가 1, 4, 5, 8, 9 s. 모두 접촉·Fallback 없음. E의 차선 변경(L 33 cycle)은 다섯 패턴에서 같고, O는 E가 1차로에 들어온 뒤 비통신 cycle에서만 OAP(K)가 되어 30 m/s로 감속함. 12 s 시점 O의 위치는 패턴 1부터 320.0, 286.2, 283.5, 281.6, 279.9 m, 속도는 35.0, 30.1, 30.0, 30.0, 30.0 m/s.
+
+하지 않은 것 / 남은 것:
+- `docs/`는 고치지 않음. 위 "미반영" 항목과 `T_sim` 값, 계산 시간 처리가 docs와 다름.
+- 그림에는 통신 상태를 표시하지 않음(기존 그림은 전환 run에서도 그려짐). `compute_time.png`는 기본 실행에서 0만 그림.
+- 같은 장면에 5가지 패턴을 돌려 비교하는 실행기와 1000개 장면 grid search는 다음 작업.
+- 통신 cycle에서 두 차량이 모두 OAP이면 기존대로 실행을 멈춤(`UnsupportedSelection`).

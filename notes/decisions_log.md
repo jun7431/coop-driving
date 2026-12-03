@@ -437,3 +437,45 @@ V2V 데모가 기본값에서 덮어쓴 값(`scene.`):
 | 무통신 대조군은 01–10과 같은 방식. O가 막힌 장면은 07·08처럼 실제 E를 원점에 두고 나머지를 300 m 뒤로 옮김 | 같은 파일 `overrides` | team 방식을 AI가 적용 | 미반영 |
 | 무통신 실행에서 세는 접촉은 막힌 차량의 접촉만. 300 m 떨어진 실제 상대 차량의 접촉(Fallback으로 멈춘 실제 상대를 등속 대역이 들이받는 경우 등)은 장면 구성의 부산물로 보고 제외 | `outputs/demo_comparison/evaluate50.py` | AI-provisional | 해당 없음 |
 | 실행은 CLI로 하나씩 순서대로(50 ms 실시간 budget). 6개 실행에서 deadline 초과 1주기씩 있었고, 시계를 멈춘 메모리 내 시험 실행과 비교해 해당 1주기 외에는 선택 결과가 같았음 | `outputs/demo_comparison/run_random.py` | AI | 해당 없음 |
+
+## 계획 시작 상태 선택 (2026-12-03)
+
+`simulation.tex` 3단계와 `fcp.tex`·`ocp_lane_keeping.tex`·`ocp_lane_change.tex` 2절(시작 상태 선택)을 구현했습니다.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| p_x, v_x, p_y, v_y를 성분별로 선택: \|측정−직전 계획\| ≤ δ_q이면 직전 계획값, 아니면 측정값. δ = 0.5 m, 0.5 m/s, 0.2 m, 0.2 m/s | `simulation.py:select_initial_state`, `configs/v3.toml:[planner].delta_*` | team(docs) | simulation.tex 표 |
+| 직전 계획 = 직전 주기에 추종한 궤적(새로 선택했거나 유지한 것). FCP·LK 궤적도 포함. 첫 주기는 없음 | `simulation.py:select_initial_state` | team(Q2 경우 B, 첫 주기) | 반영 필요(팀) |
+| 직전 계획값은 현재 시각의 점 k=(t_m−t0)/h에서 읽음. 새 선택 뒤에는 k=1, deadline으로 유지한 궤적이면 k=2. k가 1..N 밖이면 측정값 | `simulation.py:select_initial_state` | team(Q2 경우 A) | 반영 필요(팀) |
+| 모드·현재 차로·앞 장애물은 측정 상태로 판정. QP 시작 상태만 선택된 값 사용. LC는 `lane_p_y`(측정 p_y)로 차로 분류 | `simulation.py:Planners.plan`, `lane_change.py:plan/plan_one` | team(Q4) | 반영 필요(팀) |
+| 범위 자르기: FCP v_x0∈[0,v_x_max](신규), LK v_x0∈[0,v_x_steady](하한 0 추가), LC p_y0 차로 범위·v_y0 ±v_y_max(기존) | `fcp.py:plan`, `lane_keeping.py:plan`, `lane_change.py:plan_one` | team(docs) | 반영됨 |
+| 주기 기록 `cycles.json`의 `initial_state`에 차량별 선택값과 성분별 출처(previous/measured) 저장 | `simulation.py:run_simulation` | AI-provisional: 기록 형식 | 해당 없음 |
+| 테스트 교체: `test_planners_start_from_measured_centre_velocity` → 선택 규칙 검사. `test_time_budget.py` 보조 함수가 추가 인자를 그대로 넘기도록 수정(기대값 변경 없음) | `tests/test_simulation_loop.py`, `tests/test_time_budget.py` | team(승인) | 해당 없음 |
+
+확인 결과(계산 시간 판정 끔, scratchpad): 09(S 80 m) 성공(이전 0.9 s Fallback·충돌). S 75 m는 t=0.8 s에 E의 v_y 차이가 δ_v_y=0.2를 넘어 v_y만 측정값으로 바뀐 주기에 L이 infeasible → Fallback. δ_v_y=0.3이면 75·80 m 모두 성공. 09의 실제 E–S 최소 횡간격은 2.496 m(d_2=2.5보다 4 mm 작음, 접촉 없음). δ 조정과 안전 여유 반영은 simulation.tex 미결 항목(팀).
+
+## pure pursuit 앞을 보는 거리 T_ℓ = 0.3 s (2026-12-03)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| `controller.pp_time` 0.6 → 0.3 s (30 m/s에서 22 m → 13 m) | `configs/v3.toml:[controller]` | team(controller.tex 표) | 반영됨 |
+
+확인 결과(계산 시간 판정 끔, scratchpad): S 거리 74–90 m 모두 성공, S 옆 최소 횡간격 2.62–2.92 m(d_2 = 2.5 m 이상). T_ℓ = 0.6이면 74·75 m Fallback·충돌, 성공한 경우도 2.44–2.60 m로 일부 d_2 미달. 72 m 이하는 t=0에 E 후보가 모두 infeasible이라 두 값 모두 실패.
+`tests/test_control.py::test_pure_pursuit_geometry`는 3 m/s에서 ℓ = 4.9 m가 ℓ_min = 5 m에 걸려 실패 → team 결정 (a): 입력 속도를 4 m/s(ℓ = 5.2 m, 잘림 없음)로 변경. 확인하는 기하 성질은 그대로.
+
+## 횡방향 안전 여유 m_y = 0.75 m, d_2 = 2.75 m 반영 (2026-12-03)
+- 근거: `simulation.tex` 97행(팀 수정). `configs/v3.toml`의 `selection.m_y`, `planner.d_2` 변경. m_x = 10 m는 그대로.
+- 테스트 수정(사용자 승인):
+  - `tests/test_config.py::test_defaults_match_docs`: 기대값을 문서 값 (2.75, 0.75, 10, 15)로 변경.
+  - `tests/test_multi_obstacle.py::lane_change_scene`: 현재 차로 정지 장애물 x 118 m → 127 m.
+    - 이전 배치에서는 목표 차로 장애물 구간(k 15–25)과 현재 차로 장애물 구간(k 35–44) 사이가 1.0 s였다.
+    - d_2 = 2.75이면 그 사이 횡이동 2·d_2 − W_lane = 1.9 m가 v_y_max = 1.5 m/s로 불가능해 L/R 후보가 모두 infeasible이 된다(planner 동작은 정상).
+    - 127 m이면 구간 k 38–47, 사이 1.3 s로 d_2 = 2.5, 2.75 모두 feasible. 검사하는 성질은 그대로.
+
+## LC 장애물 구간 판정 수치 허용오차 window_tol (2026-12-03)
+- 결정(사용자 승인): `ocp_lane_change.tex` 4절 구간 판정을 |p_x,k^ego − p_x,k^(j)| ≤ d_x,j^safe + `planner.window_tol`로 계산. 문서는 바꾸지 않음(`constraint_tol`, `tie_atol`과 같은 수치 처리로 취급). 적용 범위는 LC 구간 판정만, 쌍 검사 박스 판정에는 적용하지 않음.
+- 값: `window_tol = 1e-5` m(AI 잠정값). 양수만 허용.
+- 이유: 격자 실험(`outputs/grid_my075`) B 유형(v_E = 32 m/s, D_S = 80 m, 42개). t = 2.1 s에 |Δp_x| = 15 m로 경계에 정확히 걸려 0.8 s 계획에서는 반올림으로 구간 밖, 0.9 s 계획에서는 구간 안으로 판정 → 구간 시작이 한 스텝 당겨짐. 직전 계획이 여유 0(최소 노력 해, v_y = v_y_max)이라 0.12 m 부족 → L infeasible → Fallback, 2.72 s E–S 접촉.
+- 검증: scratchpad에서 B 42개 0/42 → 42/42 성공. 회귀 테스트 추가(`tests/test_lane_change.py`), window_tol ≈ 0이면 같은 사례가 0.9 s Fallback으로 재현됨을 확인.
+- 한계: 반올림에 의한 판정 뒤집힘만 막음. 장애물 예측 변화 등으로 구간이 실제로 한 스텝 늘어나는 경우의 재귀 실현가능성 문제는 남음(팀 검토 사항).
+- `overlap_window`에 선택 인자 `tol`(기본 0.0 = 문서 식 그대로) 추가, planner는 `P.window_tol` 전달. 기존 호출과 테스트는 그대로.

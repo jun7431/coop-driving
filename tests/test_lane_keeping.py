@@ -110,3 +110,9 @@ def test_cost_is_objective_plus_lane_term(config, planner):
     assert c.cost_terms["J_opt"] == pytest.approx(j_opt, abs=1e-5)
     assert c.cost == pytest.approx(j_opt + w.w_l * W, abs=1e-5)
     assert c.cost_terms["C_lane"] == W
+
+
+def test_negative_initial_speed_is_clipped_to_zero(planner):
+    """ocp_lane_keeping.tex Sec. 2: v_x,0 = max(0, min(v~_x,0, v_x_steady))."""
+    c = planner.plan(0.0, -0.5, 0.0, W, Obstacle(400.0, 0.0, 0.0, 5.0))
+    assert c.feasible and c.trajectory.v_x[0] == 0.0

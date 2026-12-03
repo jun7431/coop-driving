@@ -103,3 +103,12 @@ def test_solver_status_rule(config):
     assert not accept(cp.INFEASIBLE, 0.0, solver)[0]
     strict = load_config(["solver.accept_inaccurate=false"]).solver
     assert not accept(cp.OPTIMAL_INACCURATE, 0.0, strict)[0]
+
+
+def test_selected_initial_speed_is_clipped(config, planner):
+    """fcp.tex Sec. 2: v_x,0 = max(0, min(v~_x,0, v_x_max)) for every candidate."""
+    P = config.planner
+    high = by_label(planner.plan(0.0, P.v_x_max + 1.0, 0.0, 0.0))
+    assert high["C"].feasible and high["C"].trajectory.v_x[0] == P.v_x_max
+    low = by_label(planner.plan(0.0, -0.5, 0.0, 0.0))
+    assert low["C"].feasible and low["C"].trajectory.v_x[0] == 0.0

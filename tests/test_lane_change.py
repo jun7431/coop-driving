@@ -141,3 +141,14 @@ def test_missing_target_lane_is_not_generated(planner):
     assert left_lane["R"].feasible
     right_lane = plan(planner, [], p_y0=-W)
     assert not right_lane["R"].feasible and right_lane["R"].reason == "no target lane"
+
+
+def test_current_lane_comes_from_the_measured_position(planner):
+    """Team 2026-12-03: the current lane (and so the target lane) is set by the measured p_y,
+    while the QP starts from the selected p_y0. Lane 2 is |p_y| < W/2."""
+    measured, selected = W / 2 - 0.1, W / 2 + 0.1
+    by_measured = {c.label: c for c in planner.plan(0.0, 30.0, selected, 0.0, W, L_EGO, [],
+                                                    lane_p_y=measured)}
+    assert by_measured["L"].feasible and by_measured["L"].trajectory.p_y[0] == selected
+    by_selected = plan(planner, [], p_y0=selected)
+    assert by_selected["L"].reason == "no target lane"        # selected p_y0 alone: lane 1

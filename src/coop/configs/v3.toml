@@ -56,6 +56,10 @@ d_1 = 0.8                # PROVISIONAL
 d_2 = 2.5                # PROVISIONAL
 d_x_margin = 10.0        # PROVISIONAL
 d_safe = 15.0            # PROVISIONAL
+delta_p_x = 0.5          # simulation.tex Sec. 3: initial-state tolerances (initial tuning values)
+delta_v_x = 0.5
+delta_p_y = 0.2
+delta_v_y = 0.2
 time_budget = 0.05       # system_overview.tex: planning + selection deadline per cycle [s]
 
 [selection]              # cooperative_decision_making.tex

@@ -1,6 +1,6 @@
 """Closed-loop simulation (simulation.tex): measure, mode, plan, select, track.
 
-Every planning period h the vehicles plan from the measured state, select a pair
+Every planning period h the vehicles plan from the selected initial state (step 3), select a pair
 (or enter Fallback), and the controller tracks the selected trajectories for
 h / dt_sim simulation steps. Contact and road departure are recorded only.
 """
@@ -103,6 +103,34 @@ def leading_obstacle(vehicle: VehicleState, obstacles, config: Config) -> Obstac
     return min(ahead, key=lambda o: o.p_x - vehicle.p_x)
 
 
+STATE_KEYS = ("p_x", "v_x", "p_y", "v_y")
+
+
+def select_initial_state(measured: VehicleState, previous: TimedTrajectory | None, t_m: float,
+                         P) -> tuple[dict[str, float], dict[str, str]]:
+    """simulation.tex step 3 (and the planner documents, Sec. 2): for each q in (p_x, v_x, p_y, v_y)
+    use the previous plan's value if |measured - previous| <= delta_q, otherwise the measurement.
+
+    The previous plan is the trajectory tracked over the last period, newly selected or kept
+    (FCP and LK trajectories included, team 2026-12-03). Its value is taken at the current time,
+    k = (t_m - t0) / h: k = 1 after a new selection, k > 1 after a kept trajectory (team). There
+    is none in the first cycle or when the current time is outside its horizon.
+    Returns (values, source per q: "previous" or "measured"); clipping is left to the planners.
+    """
+    measured_values = {"p_x": measured.p_x, "v_x": measured.v_x, "p_y": measured.p_y, "v_y": measured.v_y}
+    k = None if previous is None else round((t_m - previous.t0) / P.h)
+    if k is None or not 1 <= k <= P.N:
+        return measured_values, dict.fromkeys(STATE_KEYS, "measured")
+    T = previous.trajectory
+    planned = {"p_x": T.p_x[k], "v_x": T.v_x[k], "p_y": T.p_y[k], "v_y": T.v_y[k]}
+    values, source = {}, {}
+    for q in STATE_KEYS:
+        use_previous = abs(measured_values[q] - planned[q]) <= getattr(P, f"delta_{q}")
+        values[q] = float(planned[q] if use_previous else measured_values[q])
+        source[q] = "previous" if use_previous else "measured"
+    return values, source
+
+
 class Planners:
     def __init__(self, config: Config):
         self.config = config
@@ -110,13 +138,16 @@ class Planners:
         self.lc = LaneChangePlanner(config)
         self.lk = LaneKeepingPlanner(config)
 
-    def plan(self, name: str, state: VehicleState, obstacles) -> tuple[Mode, list[Candidate]]:
-        """Step 3 of simulation.tex: every candidate starts from the measured state."""
+    def plan(self, name: str, state: VehicleState, obstacles,
+             initial: dict[str, float] | None = None) -> tuple[Mode, list[Candidate]]:
+        """Step 3 of simulation.tex: every candidate starts from ``initial`` (select_initial_state;
+        the measured centre position and velocity if omitted). Mode, current lane and the
+        leading obstacle come from the measured ``state`` (steps 1-2, team 2026-12-03)."""
         scene = self.config.scene
-        # The QP initial values are the measured centre velocity (controller.tex Sec. 3).
-        p_x0, v_x0 = state.p_x, state.v_x
-        p_y0, v_y0 = state.p_y, state.v_y
-        p_cen = scene.lane_center(current_lane(p_y0, scene))
+        if initial is None:
+            initial = {"p_x": state.p_x, "v_x": state.v_x, "p_y": state.p_y, "v_y": state.v_y}
+        p_x0, v_x0, p_y0, v_y0 = (initial[q] for q in STATE_KEYS)
+        p_cen = scene.lane_center(current_lane(state.p_y, scene))
         p_des = scene.lane_center(getattr(scene, f"preferred_lane_{name}"))
         mode = planning_mode(state, obstacles, scene)
         if mode is Mode.FCP:
@@ -127,7 +158,8 @@ class Planners:
         others = [Obstacle(o.p_x, o.p_y, o.v_x, scene.L_S) for o in obstacles]
         lead = leading_obstacle(state, obstacles, self.config)
         keep = self.lk.plan(p_x0, v_x0, p_cen, p_des, Obstacle(lead.p_x, lead.p_y, lead.v_x, scene.L_S))
-        return mode, [*self.lc.plan(p_x0, v_x0, p_y0, v_y0, p_des, length, others), keep]
+        return mode, [*self.lc.plan(p_x0, v_x0, p_y0, v_y0, p_des, length, others,
+                                    lane_p_y=state.p_y), keep]
 
 
 def candidate_record(c: Candidate) -> dict:
@@ -185,10 +217,12 @@ def run_simulation(config: Config, clock=wallclock.perf_counter) -> SimulationRe
         record = {"cycle": m, "t": t_m, "fallback": fallback_centre is not None}
         enter_fallback = False
         if fallback_centre is None:
-            plans, plan_time = {}, {}
+            plans, plan_time, start = {}, {}, {}
             for name in VEHICLES:
                 begin = clock()
-                mode, cands = planners.plan(name, states[name], world.obstacles)
+                start[name] = select_initial_state(states[name], None if timed is None else timed[name],
+                                                     t_m, P)
+                mode, cands = planners.plan(name, states[name], world.obstacles, start[name][0])
                 plan_time[name] = clock() - begin
                 plans[name] = VehiclePlan(name, mode, states[name].p_x, getattr(scene, f"L_{name}"),
                                           getattr(scene, f"W_{name}"), tuple(cands))
@@ -201,6 +235,8 @@ def run_simulation(config: Config, clock=wallclock.perf_counter) -> SimulationRe
             # Team 2-a: if either vehicle misses the deadline, both keep the previous pair.
             late = any(missed.values())
             record |= {"modes": {n: plans[n].mode.value for n in VEHICLES},
+                       "initial_state": {n: {"value": start[n][0], "source": start[n][1]}
+                                         for n in VEHICLES},
                        "candidates": {n: [candidate_record(c) for c in plans[n].candidates] for n in VEHICLES},
                        "decision": decision_record(decision),
                        "compute_time": compute, "deadline_missed": missed, "kept_previous": False}

@@ -97,12 +97,13 @@ def test_controller_only_reads_the_trajectory(config):
 def test_pure_pursuit_geometry(config):
     ctrl, veh = config.controller, config.vehicle
     path = Polyline(np.column_stack((np.arange(0.0, 200.0, 1.0), np.full(200, 1.0))))
-    state = VehicleState(10.0 + veh.l_r, 0.0, 0.0, 3.0)   # rear axle at (10, 0); below delta_lim
-    ell = lookahead(3.0, ctrl)
-    assert ell == pytest.approx(ctrl.pp_base + ctrl.pp_time * 3.0)
+    # v = 4 m/s: ell = pp_base + pp_time v stays inside [pp_min, pp_max] (no clipping).
+    state = VehicleState(10.0 + veh.l_r, 0.0, 0.0, 4.0)   # rear axle at (10, 0); below delta_lim
+    ell = lookahead(4.0, ctrl)
+    assert ell == pytest.approx(ctrl.pp_base + ctrl.pp_time * 4.0)
     # Lookahead point g = (10 + ell, 1): y_g = 1, delta = atan(2 L / (ell^2 + 1)) > 0 (turn left).
     expected = math.atan(2.0 * veh.wheelbase / (ell ** 2 + 1.0))
-    assert expected < steering_limit(3.0, ctrl, veh)
+    assert expected < steering_limit(4.0, ctrl, veh)
     assert pure_pursuit(state, path, ctrl, veh) == pytest.approx(expected)
     mirrored = Polyline(path.points * np.array([1.0, -1.0]))
     assert pure_pursuit(state, mirrored, ctrl, veh) == pytest.approx(-expected)

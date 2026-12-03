@@ -74,7 +74,7 @@ constraint_tol = 1e-6    # re-verification tolerance; value AI-provisional
 
 [controller]             # controller.tex Sec. 1 (provisional values)
 pp_base = 4.0
-pp_time = 0.6
+pp_time = 0.3
 pp_min = 5.0
 pp_max = 30.0
 speed_kp = 1.5

@@ -42,6 +42,8 @@ def test_defaults_match_docs():
     "controller.delta_max=1.6",     # tan(delta) must stay finite
     "controller.delta_max=0",
     "vehicle.wheelbase=0",
+    "planner.window_tol=0",
+    "planner.window_tol=-1e-5",
     "vehicle.l_r=-0.1",
 ])
 def test_invalid_values_are_rejected(override):

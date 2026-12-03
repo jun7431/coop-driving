@@ -28,10 +28,14 @@ def longitudinal_profile(p_x0: float, v_x0: float, v_steady: float, a_set: float
 
 
 def overlap_window(p_ego: np.ndarray, obstacle: Obstacle, L_ego: float, d_margin: float,
-                   N: int, h: float) -> range:
-    """Sec. 4: K_j = {k1..k2} spanning all k with |p_ego - p_obs| <= d_safe; empty if none."""
+                   N: int, h: float, tol: float = 0.0) -> range:
+    """Sec. 4: K_j = {k1..k2} spanning all k with |p_ego - p_obs| <= d_safe; empty if none.
+
+    ``tol`` (planner.window_tol, team 2026-12-03) is added to d_safe so that a sample lying
+    exactly on the boundary is classified the same way in every cycle despite rounding.
+    """
     d_safe = (L_ego + obstacle.length) / 2 + d_margin
-    hits = np.flatnonzero(np.abs(p_ego - obstacle.predict(N, h)) <= d_safe)
+    hits = np.flatnonzero(np.abs(p_ego - obstacle.predict(N, h)) <= d_safe + tol)
     return range(0) if hits.size == 0 else range(int(hits[0]), int(hits[-1]) + 1)
 
 
@@ -97,8 +101,8 @@ class LaneChangePlanner:
             return Candidate(label, False, reason="no target lane")   # team Q5
         sigma, p_cen, p_tar, p_min, p_max, centre, target = setup
         p_x, v_x, a_x = longitudinal_profile(p_x0, v_x0, P.v_x_steady, P.a_x_set, N, h)
-        windows = ([(overlap_window(p_x, o, L_ego, P.d_x_margin, N, h), p_cen) for o in centre],
-                   [(overlap_window(p_x, o, L_ego, P.d_x_margin, N, h), p_tar) for o in target])
+        windows = ([(overlap_window(p_x, o, L_ego, P.d_x_margin, N, h, P.window_tol), p_cen) for o in centre],
+                   [(overlap_window(p_x, o, L_ego, P.d_x_margin, N, h, P.window_tol), p_tar) for o in target])
         lower, upper = np.full(N + 1, p_min), np.full(N + 1, p_max)
         for window, p_obs in windows[0]:      # sigma (p_y - p_obs) >= d_2
             ks = list(window)

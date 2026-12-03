@@ -50,6 +50,7 @@ properties already stated in `docs/`).
 - Reject unknown configuration keys and invalid values with an error.
 - Use SI units; angles in radians.
 - Code, comments, and commit messages in English. `notes/` and reports in Korean.
+- Keep commit messages as concise and clear as possible, so they are easy for people to read.
 
 ## Development Workflow
 1. Identify the relevant design requirements in `docs/`.

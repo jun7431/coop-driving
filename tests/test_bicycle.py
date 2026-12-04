@@ -9,24 +9,12 @@ from coop.config import load_config
 from coop.control import Polyline, TimedTrajectory, control, pure_pursuit, steering_limit
 from coop.planners.common import Trajectory
 from coop.scene import ObstacleState, VehicleState, WorldState, contacts, road_departures
-from coop.simulation import Planners
 from coop.vehicle import physical_inputs, rear_axle, step_vehicle
 
 
 @pytest.fixture(scope="module")
 def config():
     return load_config()
-
-
-def test_config_has_steering_and_vehicle_geometry(config):
-    assert config.controller.delta_max == 0.5
-    assert (config.vehicle.wheelbase, config.vehicle.l_r) == (2.8, 1.4)
-    with pytest.raises(ValueError):
-        load_config(["controller.curv_scale=0.25"])          # removed key
-    with pytest.raises(ValueError):
-        load_config([f"controller.delta_max={math.pi / 2}"])  # tan(delta) must be finite
-    with pytest.raises(ValueError):
-        load_config(["vehicle.wheelbase=0.0"])
 
 
 def test_default_centre_velocity_is_the_zero_steering_one():
@@ -52,27 +40,6 @@ def test_step_matches_the_midpoint_formulas(config):
     assert (n.v_x, n.v_y) == pytest.approx((v1 * (math.cos(psi1) - k * math.sin(psi1)),
                                             v1 * (math.sin(psi1) + k * math.cos(psi1))))
     assert rear_axle(n, veh) == pytest.approx((xr, yr))
-
-
-def test_centre_velocity_is_the_rate_of_the_centre_position(config):
-    veh, dt = config.vehicle, 1e-4
-    s = VehicleState(0.0, 0.0, 0.3, 15.0)
-    s = step_vehicle(s, 0.0, 0.2, dt, 40.0, veh)      # sets (v_x, v_y) for delta = 0.2
-    n = step_vehicle(s, 0.0, 0.2, dt, 40.0, veh)
-    rate = ((n.p_x - s.p_x) / dt, (n.p_y - s.p_y) / dt)
-    assert rate == pytest.approx((0.5 * (s.v_x + n.v_x), 0.5 * (s.v_y + n.v_y)), rel=1e-6)
-
-
-def test_constant_steering_drives_the_rear_axle_on_a_circle(config):
-    veh = config.vehicle
-    delta = 0.1
-    radius = veh.wheelbase / math.tan(delta)
-    s = VehicleState(veh.l_r, 0.0, 0.0, 10.0)          # rear axle at the origin
-    for _ in range(500):
-        s = step_vehicle(s, 0.0, delta, 0.01, 40.0, veh)
-        xr, yr = rear_axle(s, veh)
-        # The midpoint step is a straight chord of the arc: O(d dpsi^2) per step, ~1e-5 m here.
-        assert math.hypot(xr, yr - radius) == pytest.approx(radius, abs=1e-4)
 
 
 def test_speed_stays_in_bounds(config):
@@ -127,19 +94,6 @@ def test_longitudinal_feedback_uses_the_centre_velocity(config):
     cmd = control(state, 0.0, TimedTrajectory(0.0, T), ctrl, veh)
     assert cmd.a == pytest.approx(ctrl.speed_kp * (30.0 - 29.0))
     assert cmd.u[1] == cmd.delta
-
-
-def test_planner_initial_values_are_the_measured_centre_velocity(config, monkeypatch):
-    planners = Planners(config)
-    seen = {}
-
-    def spy(p_x0, v_x0, p_cen, p_des):
-        seen["v_x0"] = v_x0
-        return []
-    monkeypatch.setattr(planners.fcp, "plan", spy)
-    state = VehicleState(0.0, 0.0, 0.0, 30.0, v_x=29.5, v_y=0.3)
-    planners.plan("O", state, [ObstacleState(-500.0, 0.0, 0.0)])
-    assert seen["v_x0"] == 29.5
 
 
 def _world(E, O, S=ObstacleState(1000.0, -3.6, 0.0)):

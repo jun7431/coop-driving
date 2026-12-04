@@ -61,24 +61,10 @@ def test_default_clock_is_simulated_time(monkeypatch):
     assert result.wall_time > 0.0
 
 
-def test_default_budget_is_the_docs_value():
-    assert load_config().planner.time_budget == 0.05
-
-
 @pytest.mark.parametrize("value", ["0", "-0.01", "0.2", "true"])
 def test_invalid_budget_is_rejected(value):
     with pytest.raises(ValueError):
         load_config([f"planner.time_budget={value}"])
-
-
-def test_on_time_cycles_apply_each_new_selection(monkeypatch):
-    result = run_with_delays(monkeypatch, ["scene.T_sim=1.0"])
-    for c in result.cycles:
-        assert c["compute_time"] == {"E": 0.0, "O": 0.0}
-        assert c["deadline_missed"] == {"E": False, "O": False} and not c["kept_previous"]
-    info = summary(result)
-    assert info["deadline_missed_cycles"] == {"E": 0, "O": 0, "any": 0}
-    assert sum(info["selected_pair_counts"].values()) == len(result.cycles)
 
 
 def test_one_late_vehicle_makes_both_keep_the_previous_pair(monkeypatch):

@@ -74,19 +74,17 @@ def test_planners_use_the_selected_state_and_the_measured_lane():
     assert seen == {"p_x0": 0.3, "v_x0": 29.8, "p_cen": config.scene.lane_center(2)}
 
 
-@pytest.mark.parametrize("pattern", [("4.0", "0.0"), ("0.0", "4.0")], ids=["with_v2v", "without_v2v"])
-def test_each_vehicle_selects_from_its_own_previous_trajectory(pattern):
-    """simulation.tex step 3, with and without communication (team 2026-12-03): components
-    taken from the previous plan equal the vehicle's own trajectory tracked over the last
-    period, read at k = 1."""
+def test_each_vehicle_selects_from_its_own_previous_trajectory():
+    """simulation.tex step 3 without communication (team 2026-12-03): components taken from
+    the previous plan equal the vehicle's own trajectory tracked over the last period, read
+    at k = 1. The run with communication is checked in test_simulation_loop.py."""
     import warnings
 
     from coop.simulation import VEHICLES, run_simulation
-    on, off = pattern
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        result = run_simulation(load_config([f"communication.on_time={on}",
-                                             f"communication.off_time={off}", "scene.T_sim=2.0"]))
+        result = run_simulation(load_config(["communication.on_time=0.0",
+                                             "communication.off_time=4.0", "scene.T_sim=2.0"]))
     used_previous = False
     for m, cycle in enumerate(result.cycles):
         assert set(cycle["initial_state"]) == set(VEHICLES)

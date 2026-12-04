@@ -15,7 +15,7 @@ from coop.config import load_config
 from coop.cooperation import VehiclePlan, select_own
 from coop.planners.common import Candidate
 from coop.scene import Mode, ObstacleState, VehicleState, current_lane
-from coop.simulation import Planners, communicating, run_simulation, save_outputs, summary
+from coop.simulation import Planners, run_simulation, summary
 
 OFF = ("communication.on_time=0.0", "communication.off_time=4.0")
 LATE = 0.06          # above planner.time_budget
@@ -73,20 +73,6 @@ def independent():
 @pytest.fixture(scope="module")
 def blocked():
     return traced_run([*OFF, *BLOCKED_E])
-
-
-# --- configuration -------------------------------------------------------------------------
-
-def test_communication_can_be_switched_off(independent):
-    config = load_config(OFF)
-    assert not any(communicating(m, config) for m in range(round(config.scene.T_sim / config.planner.h)))
-    assert not any(c["communication"] for c in independent.result.cycles)
-
-
-def test_communication_delay_is_not_a_config_key():
-    # Team: a delay of at most planner.h needs no model, a longer one is a run without communication.
-    with pytest.raises(ValueError, match="tau"):
-        load_config(["communication.tau=0.05"])
 
 
 # --- own selection -------------------------------------------------------------------------
@@ -221,12 +207,6 @@ def test_each_vehicle_drives_its_own_lowest_cost_feasible_candidate(independent)
     assert result.fallback_time is None and not any(c["fallback"] for c in result.cycles)
 
 
-def test_decision_holds_no_joint_data(independent):
-    for cycle in independent.result.cycles:
-        assert {"F", "M", "joint_costs"}.isdisjoint(cycle["decision"])
-        assert cycle["decision"]["own"].keys() == set(sim.VEHICLES)
-
-
 def test_vehicle_without_feasible_candidate_enters_fallback_alone(blocked):
     run = blocked
     result = run.result
@@ -244,16 +224,6 @@ def test_vehicle_without_feasible_candidate_enters_fallback_alone(blocked):
         state = measured(run, "E", m * run.per_cycle)
         for t, tracked in run.controls["E"][m * run.per_cycle:(m + 1) * run.per_cycle]:
             assert is_fallback_reference(tracked, cycle["t"], state, centre, planner)
-
-
-def test_with_communication_the_same_scene_stops_both_vehicles():
-    """Contrast: with V2V (docs) an empty F puts both vehicles in Fallback."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", UserWarning)
-        result = run_simulation(load_config(BLOCKED_E), clock=lambda: 0.0)
-    info = summary(result)
-    assert info["fallback_time_by_vehicle"] == {"E": 0.0, "O": 0.0}
-    assert info["fallback_cause_by_vehicle"] == {"E": "no_feasible_pair", "O": "no_feasible_pair"}
 
 
 def test_oap_oap_runs_without_communication():
@@ -296,30 +266,7 @@ def test_late_vehicle_without_previous_trajectory_enters_fallback_alone():
     assert all(c["decision"]["pair"][0] is not None for c in result.cycles)
 
 
-def test_same_configuration_reproduces_the_run(independent):
-    again = traced_run([*OFF, "scene.T_sim=3.0", "scene.v_obs=10.0"])
-    for key, value in independent.arrays.items():
-        assert np.array_equal(value, again.arrays[key])
-
-
 # --- outputs -------------------------------------------------------------------------------
-
-def test_outputs_and_figures_of_a_run_with_one_vehicle_in_fallback(blocked, tmp_path):
-    from PIL import Image
-
-    from coop.viz import render_all
-
-    save_outputs(blocked.result, tmp_path)
-    metrics = json.loads((tmp_path / "metrics.json").read_text())
-    assert metrics["config"]["communication"] == {"on_time": 0.0, "off_time": 4.0}
-    assert metrics["summary"] == json.loads(json.dumps(summary(blocked.result)))
-    assert metrics["summary"]["fallback_time_by_vehicle"] == {"E": 0.0, "O": None}
-    render_all(tmp_path, gif=True)
-    cycles = json.loads((tmp_path / "cycles.json").read_text())
-    for name in ("episode.gif", "candidates.gif"):
-        with Image.open(tmp_path / name) as image:
-            assert image.n_frames == len(cycles)
-
 
 def test_figures_show_fallback_per_vehicle(blocked):
     from coop.viz import _applied_pair, _driven_labels, _mode

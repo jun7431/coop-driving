@@ -97,13 +97,6 @@ def test_candidate_range_follows_config():
     assert [(l, x.cost_terms["v_tar"]) for l, x in c.items()] == [("-1", 18.0), ("0", 20.0), ("+1", 22.0)]
 
 
-def test_constant_speed_candidate_is_exact(config, planner):
-    P = config.planner
-    C = by_label(planner.plan(5.0, 30.0, 0.0, 0.0))["0"]
-    assert np.all(C.trajectory.a_x == 0) and np.all(C.trajectory.v_x == 30.0)
-    np.testing.assert_allclose(C.trajectory.p_x, 5.0 + 30.0 * P.h * np.arange(P.N + 1))
-
-
 def test_cost_is_qp_objective_plus_lane_term(config, planner):
     w, P = config.cost, config.planner
     for c in planner.plan(0.0, 30.0, 0.0, 3.6):

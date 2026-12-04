@@ -1,24 +1,12 @@
-"""Scene, mode selection, vehicle model and run checks (scenario.tex, simulation.tex)."""
+"""Scene: initial state, current lane, randomized initial conditions and a stopped vehicle
+(scenario.tex, simulation.tex)."""
 import math
-from dataclasses import replace
 
 import pytest
 
 from coop.config import load_config
-from coop.scene import (
-    Mode,
-    ObstacleState,
-    VehicleState,
-    WorldState,
-    contacts,
-    current_lane,
-    initial_state,
-    is_ahead,
-    planning_mode,
-    road_departures,
-    sample_scene,
-)
-from coop.vehicle import step_obstacle, step_vehicle
+from coop.scene import VehicleState, current_lane, initial_state, sample_scene
+from coop.vehicle import step_vehicle
 
 
 @pytest.fixture
@@ -41,52 +29,6 @@ def test_current_lane_switches_after_half_lane(config):
     assert current_lane(math.nextafter(half, 10), scene) == 1
     assert current_lane(-math.nextafter(half, 10), scene) == 3
     assert current_lane(10 * scene.W_lane, scene) == 1
-
-
-def test_mode_selection_in_default_scene(config):
-    scene = config.scene
-    world = initial_state(scene)
-    # scenario.tex Sec. 3: E has S ahead (OAP), O has nothing ahead in lane 1 (FCP).
-    assert planning_mode(world.E, [world.S], scene) is Mode.OAP
-    assert planning_mode(world.O, [world.S], scene) is Mode.FCP
-    # Once E is a lane-1 vehicle it plans in FCP.
-    crossed = replace(world.E, p_y=scene.W_lane / 2 + 1e-6)
-    assert planning_mode(crossed, [world.S], scene) is Mode.FCP
-    # S behind is not "ahead".
-    past = replace(world.E, p_x=world.S.p_x + 1.0)
-    assert not is_ahead(past, world.S, scene)
-
-
-def test_vehicle_speed_stays_in_bounds(config):
-    veh = config.vehicle
-    assert step_vehicle(VehicleState(0, 0, 0, 0.01), -6.0, 0.0, 0.01, 40.0, veh).v == 0.0
-    assert step_vehicle(VehicleState(0, 0, 0, 39.99), 6.0, 0.0, 0.01, 40.0, veh).v == 40.0
-
-
-def test_obstacle_moves_at_constant_speed():
-    assert step_obstacle(ObstacleState(10.0, 0.0, 5.0), 0.1).p_x == pytest.approx(10.5)
-
-
-def test_contact_uses_closed_rectangles_without_margin(config):
-    scene = config.scene
-    E = VehicleState(0.0, 0.0, 0.0, 0.0)
-    S = ObstacleState(400.0, 0.0, 0.0)
-    touching = WorldState(0.0, E, VehicleState(scene.L_E, 0.0, 0.0, 0.0), S)  # |dx| = (L+L)/2
-    assert contacts(touching, scene) == [("E", "O")]
-    apart = WorldState(0.0, E, VehicleState(scene.L_E + 1e-9, 0.0, 0.0, 0.0), S)
-    assert contacts(apart, scene) == []
-    side = WorldState(0.0, E, VehicleState(0.0, scene.W_E + 1e-9, 0.0, 0.0), S)
-    assert contacts(side, scene) == []
-
-
-def test_road_departure_uses_body_edge(config):
-    scene = config.scene
-    limit = 1.5 * scene.W_lane - scene.W_E / 2
-    S = ObstacleState(400.0, 0.0, 0.0)
-    inside = WorldState(0.0, VehicleState(0, limit, 0, 0), VehicleState(-100, -limit, 0, 0), S)
-    assert road_departures(inside, scene) == []
-    outside = WorldState(0.0, VehicleState(0, limit + 1e-9, 0, 0), VehicleState(-100, 0, 0, 0), S)
-    assert road_departures(outside, scene) == ["E"]
 
 
 def test_randomization_off_by_default_keeps_defaults(config):

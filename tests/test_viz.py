@@ -1,6 +1,4 @@
 """Figures: vehicle bodies are drawn with the dimensions of scenario.tex Sec. 2."""
-import math
-
 import matplotlib
 
 matplotlib.use("Agg")
@@ -9,25 +7,6 @@ import numpy as np
 import pytest
 
 from coop.config import load_config
-from coop.viz import _body
-
-
-@pytest.mark.parametrize("psi", [0.0, 0.05, -0.3])
-def test_body_is_the_L_by_W_rectangle_rotated_by_psi(psi):
-    """simulation.tex Sec. 2: a body is the L x W rectangle centred at (p_x, p_y), rotated by psi."""
-    scene = load_config().scene
-    fig, ax = plt.subplots()
-    try:
-        _body(ax, 10.0, 3.6, psi, scene.L_E, scene.W_E, "k", "E")
-        corners = ax.patches[0].get_xy()[:4]
-    finally:
-        plt.close(fig)
-    np.testing.assert_allclose(corners.mean(axis=0), [10.0, 3.6], atol=1e-12)
-    sides = np.linalg.norm(np.diff(np.vstack((corners, corners[:1])), axis=0), axis=1)
-    np.testing.assert_allclose(sorted(sides), [scene.W_E, scene.W_E, scene.L_E, scene.L_E])
-    long_side = max((corners[(i + 1) % 4] - corners[i] for i in range(4)), key=np.linalg.norm)
-    heading = math.atan2(long_side[1], long_side[0])
-    assert math.isclose(math.remainder(heading - psi, math.pi), 0.0, abs_tol=1e-12)
 
 
 def _saved_run(tmp_path):

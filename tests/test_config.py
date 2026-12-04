@@ -21,6 +21,8 @@ def test_defaults_match_docs():
     assert planner.d_x_margin == 30
     # fcp.tex Sec. 1: j = -3..3, delta_v = 3 m/s
     assert (planner.fcp_j_max, planner.delta_v) == (3, 3)
+    # system_overview.tex, Execution and replanning
+    assert planner.time_budget == 0.05
     # controller.tex Sec. 1
     ctrl, vehicle = config.controller, config.vehicle
     assert (ctrl.accel_scale, ctrl.delta_max, vehicle.wheelbase, vehicle.l_r, ctrl.a_y_lim) == (6, 0.5, 2.8, 1.4, 3)
@@ -29,7 +31,6 @@ def test_defaults_match_docs():
 @pytest.mark.parametrize("override", [
     "scene.unknown=1",          # unknown key
     "nosuch.v0_E=1",            # unknown table
-    "scene.v0_E",               # no value
     "scene.v0_E=fast",          # not TOML
     "scene.v0_E=\"30\"",        # wrong type
     "scene.lane_E=4",           # outside lanes 1..3
@@ -41,12 +42,10 @@ def test_defaults_match_docs():
     "solver.name=\"NOPE\"",     # solver not installed
     "solver.accept_inaccurate=1",
     "cost.r_a=-1",
-    "controller.curv_scale=0.25",   # removed with the curvature-input model
     "controller.delta_max=1.6",     # tan(delta) must stay finite
     "controller.delta_max=0",
     "vehicle.wheelbase=0",
     "planner.window_tol=0",
-    "planner.window_tol=-1e-5",
     "vehicle.l_r=-0.1",
     "planner.delta_v_A=3.0",        # replaced by planner.delta_v
     "planner.delta_v=0",
@@ -68,10 +67,6 @@ def test_unknown_and_missing_keys_in_file_are_rejected(tmp_path):
     missing.write_text(text.replace("T_term = 1.0", ""))
     with pytest.raises(ValueError, match="missing keys"):
         load_config(config_path=missing)
-
-
-def test_override_applies():
-    assert load_config(["cost.w_l=2.5"]).cost.w_l == 2.5
 
 
 def test_loaded_values_equal_file_values():

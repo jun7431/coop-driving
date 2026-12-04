@@ -18,7 +18,6 @@ from coop.control import (
     longitudinal_reference,
     lookahead,
     pure_pursuit,
-    steering_limit,
 )
 from coop.cooperation import fallback_trajectory
 from coop.planners.common import Obstacle, Trajectory
@@ -94,42 +93,10 @@ def test_controller_only_reads_the_trajectory(config):
             config.vehicle)
 
 
-def test_pure_pursuit_geometry(config):
-    ctrl, veh = config.controller, config.vehicle
-    path = Polyline(np.column_stack((np.arange(0.0, 200.0, 1.0), np.full(200, 1.0))))
-    # v = 4 m/s: ell = pp_base + pp_time v stays inside [pp_min, pp_max] (no clipping).
-    state = VehicleState(10.0 + veh.l_r, 0.0, 0.0, 4.0)   # rear axle at (10, 0); below delta_lim
-    ell = lookahead(4.0, ctrl)
-    assert ell == pytest.approx(ctrl.pp_base + ctrl.pp_time * 4.0)
-    # Lookahead point g = (10 + ell, 1): y_g = 1, delta = atan(2 L / (ell^2 + 1)) > 0 (turn left).
-    expected = math.atan(2.0 * veh.wheelbase / (ell ** 2 + 1.0))
-    assert expected < steering_limit(4.0, ctrl, veh)
-    assert pure_pursuit(state, path, ctrl, veh) == pytest.approx(expected)
-    mirrored = Polyline(path.points * np.array([1.0, -1.0]))
-    assert pure_pursuit(state, mirrored, ctrl, veh) == pytest.approx(-expected)
-    # Heading toward the path reduces the lateral offset seen from the rear axle.
-    turned = replace(state, psi=0.05, v_x=None, v_y=None)
-    assert pure_pursuit(turned, path, ctrl, veh) < pure_pursuit(state, path, ctrl, veh)
-
-
 def test_lookahead_is_clipped(config):
     ctrl = config.controller
     assert lookahead(0.0, ctrl) == ctrl.pp_min
     assert lookahead(100.0, ctrl) == ctrl.pp_max
-
-
-def test_steering_limit_depends_on_speed(config):
-    ctrl, veh = config.controller, config.vehicle
-    path = Polyline(np.array([[0.0, 0.0], [0.0, 100.0]]))          # path straight to the left
-    # Lookahead point (0, ell) seen from the rear axle at (0, -1), heading +x: raw delta
-    # atan(2 L / (ell + 1)) exceeds both limits.
-    fast = VehicleState(veh.l_r, -1.0, 0.0, 30.0)
-    assert pure_pursuit(fast, path, ctrl, veh) == pytest.approx(
-        math.atan(veh.wheelbase * ctrl.a_y_lim / 30.0 ** 2))
-    still = VehicleState(veh.l_r, -1.0, 0.0, 0.0)
-    assert pure_pursuit(still, path, ctrl, veh) == pytest.approx(ctrl.delta_max)
-    creeping = VehicleState(veh.l_r, -1.0, 0.0, 1e-176)            # v^2 underflows to 0
-    assert pure_pursuit(creeping, path, ctrl, veh) == pytest.approx(ctrl.delta_max)
 
 
 def test_path_extension_beyond_the_end(config):

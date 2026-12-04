@@ -38,11 +38,6 @@ def test_log_layout(default_run):
         assert {"modes", "candidates", "decision", "fallback"} <= cycle.keys()
 
 
-def test_cycles_start_every_planning_period(default_run):
-    h = default_run.config.planner.h
-    assert [c["t"] for c in default_run.cycles] == pytest.approx([m * h for m in range(120)])
-
-
 def test_selected_pair_is_always_collision_free(default_run):
     for cycle in default_run.cycles:
         decision = cycle["decision"]

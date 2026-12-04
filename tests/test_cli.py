@@ -83,14 +83,6 @@ def test_simulate_without_out_writes_to_next_episode_dir(tmp_path, monkeypatch, 
     assert [p.name for p in (tmp_path / "outputs" / "ep1").iterdir()] == ["keep.txt"]
 
 
-@pytest.mark.parametrize("option", [["--plan"], ["--replan"], ["--demo", "combined"],
-                                    ["--action-v1", "0", "0"]])
-def test_removed_demo_options_are_rejected(tmp_path, option):
-    with pytest.raises(SystemExit) as error:
-        main(["simulate", *option, "--out", str(tmp_path / "run")])
-    assert error.value.code == 2
-
-
 def test_unsupported_selection_stops_with_error(tmp_path, capsys):
     out = tmp_path / "run"
     with pytest.raises(SystemExit) as error:

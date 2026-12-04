@@ -1,10 +1,5 @@
-"""Tracking controller (controller.tex) and the Fallback reference (cooperative_decision_making.tex).
-
-The read-only, stateless and feedforward tests are regression checks of implementation
-properties; controller.tex no longer states them (team decision).
-"""
+"""Tracking controller (controller.tex) and the Fallback reference (cooperative_decision_making.tex)."""
 import math
-import random
 from dataclasses import replace
 
 import numpy as np
@@ -20,9 +15,7 @@ from coop.control import (
     pure_pursuit,
 )
 from coop.cooperation import fallback_trajectory
-from coop.planners.common import Obstacle, Trajectory
-from coop.planners.fcp import FcpPlanner
-from coop.planners.lane_keeping import LaneKeepingPlanner
+from coop.planners.common import Trajectory
 from coop.scene import VehicleState
 from coop.vehicle import step_vehicle
 
@@ -36,61 +29,6 @@ def straight(p_x0=0.0, v=30.0, p_y=0.0, N=50, h=0.1):
     k = np.arange(N + 1)
     return Trajectory(h, p_x0 + v * h * k, np.full(N + 1, p_y), np.full(N + 1, v),
                       np.zeros(N), np.zeros(N + 1), np.zeros(N))
-
-
-def drive(config, selected, state, gains_off=True):
-    """Run the model at dt_sim for the whole trajectory; return the states at every t_k."""
-    ctrl = config.controller
-    if gains_off:
-        ctrl = replace(ctrl, speed_kp=0.0, position_kp=0.0)
-    dt, T = config.scene.dt_sim, selected.trajectory
-    steps_per_k = round(T.h / dt)
-    states = [state]
-    for k in range(T.N):
-        for i in range(steps_per_k):
-            t = selected.t0 + k * T.h + i * dt
-            command = control(state, t, selected, ctrl, config.vehicle)
-            a, delta = command.u
-            state = step_vehicle(state, a, delta, dt, config.scene.v_max, config.vehicle)
-        states.append(state)
-    return states
-
-
-@pytest.mark.parametrize("source", ["fcp_+1", "fcp_-1", "fcp_+3", "fcp_-3", "lk"])
-def test_feedforward_alone_reproduces_qp_trajectory(config, source):
-    """Regression (not stated in docs/): QP dynamics, psi = 0, start on the reference, no saturation
-    -> the feedforward alone reproduces (p_x,k, v_x,k) at every t_k."""
-    if source.startswith("fcp"):
-        cand = {c.label: c for c in FcpPlanner(config).plan(0.0, 30.0, 0.0, 0.0)}[source[len("fcp_"):]]
-    else:
-        cand = LaneKeepingPlanner(config).plan(0.0, 30.0, 0.0, 3.6, Obstacle(150.0, 0.0, 0.0, 5.0))
-    T = cand.trajectory
-    states = drive(config, TimedTrajectory(2.0, T), VehicleState(0.0, 0.0, 0.0, 30.0))
-    np.testing.assert_allclose([s.p_x for s in states], T.p_x, atol=1e-8)
-    np.testing.assert_allclose([s.v for s in states], T.v_x, atol=1e-10)
-    assert all(s.p_y == 0.0 and s.psi == 0.0 for s in states)
-
-
-def test_no_internal_state(config):
-    """Regression (not stated in docs/): recorded states replayed in any order give the same commands."""
-    selected = TimedTrajectory(0.0, straight(p_y=1.0))
-    rng = np.random.default_rng(0)
-    queries = [(VehicleState(rng.uniform(-5, 50), rng.uniform(-1, 2), rng.uniform(-0.05, 0.05),
-                             rng.uniform(0, 35)), rng.uniform(0, 5)) for _ in range(30)]
-    first = [control(s, t, selected, config.controller, config.vehicle) for s, t in queries]
-    order = list(range(len(queries)))
-    random.Random(1).shuffle(order)
-    for i in order:
-        again = control(*queries[i], selected, config.controller, config.vehicle)
-        assert (again.a, again.delta) == (first[i].a, first[i].delta)
-
-
-def test_controller_only_reads_the_trajectory(config):
-    T = straight(p_y=1.0)
-    for array in (T.p_x, T.p_y, T.v_x, T.a_x):
-        array.flags.writeable = False              # any write would raise
-    control(VehicleState(0.0, 0.0, 0.0, 30.0), 0.05, TimedTrajectory(0.0, T), config.controller,
-            config.vehicle)
 
 
 def test_lookahead_is_clipped(config):

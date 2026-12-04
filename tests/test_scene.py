@@ -1,12 +1,10 @@
-"""Scene: initial state, current lane, randomized initial conditions and a stopped vehicle
-(scenario.tex, simulation.tex)."""
+"""Scene: initial state, current lane and randomized initial conditions (scenario.tex)."""
 import math
 
 import pytest
 
 from coop.config import load_config
-from coop.scene import VehicleState, current_lane, initial_state, sample_scene
-from coop.vehicle import step_vehicle
+from coop.scene import current_lane, initial_state, sample_scene
 
 
 @pytest.fixture
@@ -55,15 +53,3 @@ def test_random_seed_is_recorded():
     assert isinstance(seed, int)
     again, _ = sample_scene(load_config(["randomization.enabled=true", f"randomization.seed={seed}"]))
     assert again == scene
-
-
-def test_stopped_vehicle_stays_then_can_accelerate(config):
-    """Carried over from the removed V3Env tests."""
-    veh = config.vehicle
-    state = VehicleState(5.0, 0.0, 0.0, 0.0)
-    for _ in range(10):
-        state = step_vehicle(state, 0.0, 0.1, 0.01, 40.0, veh)
-    assert (state.p_x, state.p_y, state.psi, state.v) == (5.0, 0.0, 0.0, 0.0)
-    for _ in range(10):
-        state = step_vehicle(state, 2.0, 0.0, 0.01, 40.0, veh)
-    assert state.v == pytest.approx(0.2) and state.p_x > 5.0

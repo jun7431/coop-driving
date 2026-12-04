@@ -26,8 +26,9 @@ def test_simulate_writes_outputs_and_figures(tmp_path, monkeypatch, capsys):
     assert metrics["config"]["scene"]["T_sim"] == 1.0
     assert len(json.loads((out / "cycles.json").read_text())) == 10
     with np.load(out / "steps.npz") as z:
-        assert z["E"].shape == (101, 4) and z["planned"].shape == (10, 2, 51, 2)
-        assert z["candidates"].shape[:2] == (10, 2) and z["candidates"].shape[3:] == (51, 2)
+        n = metrics["config"]["planner"]["N"] + 1
+        assert z["E"].shape == (101, 4) and z["planned"].shape == (10, 2, n, 2)
+        assert z["candidates"].shape[:2] == (10, 2) and z["candidates"].shape[3:] == (n, 2)
         cycles = json.loads((out / "cycles.json").read_text())
         for k, cycle in enumerate(cycles):
             if cycle["fallback"]:

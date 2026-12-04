@@ -70,9 +70,8 @@ def is_feasible(c, T_y: float, width: float, scene: SceneConfig, planner: Planne
 
 
 def settling_times(planner: PlannerConfig) -> np.ndarray:
-    """Sec. 3: T_y^min + j dT_y <= min(T_y^max, N h), in increasing order."""
-    upper = min(planner.T_y_max, planner.N * planner.h)
-    count = math.floor((upper - planner.T_y_min) / planner.delta_T_y + 1e-9) + 1
+    """Sec. 3: T_y^min + j dT_y <= T_y^max, in increasing order (T_y^max = N h, dT_y = h)."""
+    count = math.floor((planner.T_y_max - planner.T_y_min) / planner.delta_T_y + 1e-9) + 1
     return planner.T_y_min + planner.delta_T_y * np.arange(max(count, 0))
 
 

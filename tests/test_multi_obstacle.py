@@ -61,7 +61,7 @@ def lane_change_scene(config, label, lane):
     scene = config.scene
     p_cen, p_tar = lane_centre(scene, lane), lane_centre(scene, lane - SIGMA[label])
     vehicle = VehicleState(0.0, p_cen, 0.0, config.planner.v_x_steady)
-    # Placed for d_x^margin = 30 m (simulation.tex Sec. 3): windows k = 44..50, 0..11 and 4..26.
+    # Placed for d_x^margin = 30 m (simulation.tex Sec. 3): the three windows start at k = 44, 0 and 4.
     centre = [ObstacleState(165.0, p_cen, 0.0)]
     targets = [ObstacleState(-30.0, p_tar, 25.5), ObstacleState(45.0, p_tar, 0.0)]
     return vehicle, centre, targets, p_cen, p_tar

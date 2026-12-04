@@ -86,9 +86,9 @@ def test_interior_extrema_are_checked(config, seed):
 
 
 def test_settling_times_follow_config(config):
-    """Sec. 3: T_y^min + j dT_y <= min(T_y^max, N h)."""
+    """Sec. 3: T_y^min + j dT_y <= T_y^max, with T_y^max = N h and dT_y = h."""
     times = settling_times(config.planner)
-    assert len(times) == 41 and times[0] == 1.0 and times[-1] == pytest.approx(5.0)
+    assert len(times) == 91 and times[0] == 1.0 and times[-1] == pytest.approx(10.0)
     short = load_config(["planner.N=30", "planner.k_target=20"])
     assert settling_times(short.planner)[-1] == pytest.approx(3.0)
 

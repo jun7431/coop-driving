@@ -144,7 +144,7 @@ def test_late_first_cycle_enters_fallback_until_the_end(monkeypatch):
 def test_exhausted_previous_trajectory_enters_fallback(monkeypatch):
     """Late from cycle 1 on: the cycle-0 trajectory covers [t_m, t_m + h] up to m = N - 1,
     so Fallback starts at t = N h (team 3-a)."""
-    result = run_with_delays(monkeypatch, ["scene.T_sim=5.5"],
+    result = run_with_delays(monkeypatch, ["scene.T_sim=10.5"],
                              plan_delay=lambda m, n: 0.06 if m >= 1 else 0.0)
     P = result.config.planner
     assert result.fallback_cause == "deadline"

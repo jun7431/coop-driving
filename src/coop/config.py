@@ -164,8 +164,6 @@ class PlannerConfig:
     window_tol: float
     delta_lane: float
     T_y_min: float
-    T_y_max: float
-    delta_T_y: float
     delta_p_x: float
     delta_v_x: float
     delta_p_y: float
@@ -178,16 +176,25 @@ class PlannerConfig:
                                     "a_x_soft", "delta_a_x", "a_x_set", "delta_v", "fcp_j_max",
                                     "a_y_max", "a_y_soft", "v_y_max",
                                     "delta_p_x", "delta_v_x", "delta_p_y", "delta_v_y", "window_tol",
-                                    "delta_lane", "T_y_min", "T_y_max", "delta_T_y"))
+                                    "delta_lane", "T_y_min"))
         _nonnegative("planner", self, ("eps_y", "d_1", "d_2", "d_x_margin", "d_safe"))
         _require(0 < self.k_target < self.N, "planner.k_target must satisfy 0 < k_target < N")
         _require(self.a_x_soft <= self.a_x_max, "planner.a_x_soft must not exceed planner.a_x_max")
         _require(self.a_y_soft <= self.a_y_max, "planner.a_y_soft must not exceed planner.a_y_max")
         _require(self.time_budget <= self.h, "planner.time_budget must not exceed planner.h")
-        # lateral_profile.tex Sec. 3: the settling-time set must not be empty (team 2026-12-04).
-        _require(self.T_y_min <= self.T_y_max, "planner.T_y_min must not exceed planner.T_y_max")
+        # simulation.tex Sec. 3: T_y^min <= N h, so the settling-time set is not empty.
         _require(self.T_y_min <= self.N * self.h,
                  "planner.T_y_min must not exceed planner.N * planner.h")
+
+    @property
+    def T_y_max(self) -> float:
+        """simulation.tex Sec. 3: T_y^max = N h (horizon length)."""
+        return self.N * self.h
+
+    @property
+    def delta_T_y(self) -> float:
+        """simulation.tex Sec. 3: settling-time search step dT_y = h."""
+        return self.h
 
 
 @dataclass(frozen=True)
@@ -308,6 +315,10 @@ class Config:
         _require(math.isclose(self.planner.h / self.scene.dt_sim,
                               round(self.planner.h / self.scene.dt_sim), rel_tol=1e-9),
                  "planner.h must be an integer multiple of scene.dt_sim")
+        # simulation.tex Sec. 1: T_sim / h is a positive integer (number of cycles).
+        cycles = round(self.scene.T_sim / self.planner.h)
+        _require(cycles >= 1 and math.isclose(cycles * self.planner.h, self.scene.T_sim, rel_tol=1e-9),
+                 "scene.T_sim must be a positive integer multiple of planner.h")
         _require(self.planner.a_x_max <= self.controller.accel_scale,
                  "planner.a_x_max must not exceed controller.accel_scale (controller.tex Sec. 4)")
         # scenario.tex Sec. 3, obstacle lane assignment: the nearest lane is always assigned

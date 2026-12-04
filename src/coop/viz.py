@@ -43,7 +43,8 @@ CRITICAL = "#d03b3b"                             # Fallback badge: critical stat
 CLOSE_BEHIND, CLOSE_AHEAD = 20.0, 60.0           # [m] close-up window behind / ahead of E
 VIEW_MARGIN, VIEW_STEP = 6.0, 5.0                # [m] whole range: free space beyond the rearmost body and the
                                                  # furthest trajectory end; edges are rounded outwards to VIEW_STEP
-VIEW_BEHIND_MAX, VIEW_AHEAD_MAX = 150.0, 250.0   # [m] largest whole range behind / ahead of E
+VIEW_BEHIND_MAX, VIEW_AHEAD_MAX = 150.0, 450.0   # [m] largest whole range behind / ahead of E; ahead holds
+                                                 # v_max N h = 400 m (simulation.tex) plus 50 m
 CLOSE_RULER_STEP, RULER_STEP = 10.0, 50.0        # [m] tick spacing of the distance ruler: close-up, whole range
 LANE_MARK, LANE_GAP = 3.0, 9.0                   # [m] painted / unpainted length of a lane divider
 ROAD_MARGIN = 1.0                                # [m] shown beyond each road edge

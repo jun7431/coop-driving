@@ -21,7 +21,7 @@
 \section*{1. Problem Setting and Parameters}
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
 \item For any vehicle $v$, independently generate seven candidates indexed by $j\in\{-3,-2,-1,0,1,2,3\}$: acceleration ($j>0$), constant-speed ($j=0$), and deceleration ($j<0$).
-\item $\bm x_k=[p_{x,k},v_{x,k}]^{\mathsf T}$; control $a_{x,k}$; slack $s_k\ge0$; fixed lateral position $p_{y,k}=p_y^{\mathrm{cen},v}$ (current lane center).
+\item $\bm x_k=[p_{x,k},v_{x,k}]^{\mathsf T}$; control $a_{x,k}$; slack $s_k\ge0$; the lateral profile is shared by all seven candidates.
 \item $h=0.1\,\mathrm{s}$, $N=50$; initial state is fixed before candidate generation.
 \end{itemize}
 \begin{center}
@@ -43,7 +43,7 @@ Use the same initial state for all candidates:
 \begin{equation}
  p_{x,0}=\tilde p_{x,0},\qquad v_{x,0}=\max(0,\min(\tilde v_{x,0},v_x^{\max})).
 \end{equation}
-The lateral reference remains $p_{y,k}=p_y^{\mathrm{cen},v}$; the selected lateral state is not used in the QP.
+Generate the common lateral profile from $(\tilde p_{y,0},\tilde v_{y,0})$ to the current lane centre $p_y^{\mathrm{cen},v}$ (\texttt{lateral\_profile.tex}). If infeasible, discard all FCP candidates.
 
 \textbf{Fixed target speeds and switching index:}
 \begin{equation}
@@ -77,6 +77,6 @@ With $J_v^{\mathrm{opt},j}$ denoting the optimal QP objective value,
 \boxed{J_v^j=J_v^{\mathrm{opt},j}+w_l\lvert p_y^{\mathrm{des},v}-p_y^{\mathrm{cen},v}\rvert,\qquad j=-3,\ldots,3.}
 \end{equation}
 The constant-speed candidate ($j=0$) can be generated directly with $a_{x,k}=0$.
-Before solving, discard candidates unless $0\le v_x^{\mathrm{tar},j}\le v_x^{\max}$ and $|j\Delta v|\le a_x^{\max}k_{\mathrm{target}}h$. Only individually feasible candidates are retained.
+Before solving, discard candidates unless $0\le v_x^{\mathrm{tar},j}\le v_x^{\max}$ and $|j\Delta v|\le a_x^{\max}k_{\mathrm{target}}h$. Combine each feasible longitudinal solution with the common lateral profile. Retain only candidates feasible in both directions.
 Here, $w_l$ is the weight of the lane-preference cost.
 \end{document}

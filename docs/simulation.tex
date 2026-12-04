@@ -59,7 +59,7 @@ q_{v,k_v}^{*,(m_v^{\mathrm{ref}})},&\text{if the reference exists, }0\le k_v\le 
 \hat q_v^{(m)},&\text{otherwise}.
 \end{cases}
 \]
-Check the index before accessing states. Apply candidate-specific clipping and feasibility checks in \texttt{fcp.tex}, \texttt{ocp\_lane\_keeping.tex}, and \texttt{ocp\_lane\_change.tex}.
+Check the index before accessing states. Apply candidate-specific clipping and feasibility checks in \texttt{fcp.tex}, \texttt{ocp\_lane\_keeping.tex}, and \texttt{ocp\_lane\_change.tex}. For FCP/LK, generate one common lateral profile per planning vehicle (\texttt{lateral\_profile.tex}).
 \item \textbf{Select.} Apply \texttt{cooperative\_decision\_making.tex} or \texttt{non\_communicating\_decision\_making.tex} according to Step~2, including their Fallback entry rules and joint record updates. Replace each individual reference only when a new candidate is selected; clearing a local joint record does not clear its individual reference or the other vehicle's record.
 \item \textbf{Track.} For $10$ simulation steps, track the active reference (\texttt{controller.tex}) or execute Fallback Mode. Advance the model of Sec.~2. For a new reference set $t_0=t_m$; during continuation retain $t_0=t_{m_0}$ and execute $[t_m,t_m+h]$.
 \end{enumerate}
@@ -100,9 +100,11 @@ $a_x^{\mathrm{soft}}$ & $2\,\mathrm{m/s^2}$ & FCP, LK & ISO~15622 ACC limits: $2
 $\Delta a_x$ & $1\,\mathrm{m/s^2}$ & LK & Brake levels $2,3,\ldots,6\,\mathrm{m/s^2}$: five solves at most. \\
 $a_x^{\mathrm{set}}$ & $1\,\mathrm{m/s^2}$ & LC & A mid-size car has about $1$--$2\,\mathrm{m/s^2}$ left at $30$--$40\,\mathrm{m/s}$ (estimate). \\
 $\Delta v;\ k_{\mathrm{target}}$ & $3\,\mathrm{m/s};\ 30$ & FCP & Speed changes $j\Delta v$, $j=-3,\ldots,3$; mean acceleration $j\,\mathrm{m/s^2}$ over $3\,\mathrm{s}$. The $|j|=3$ candidates exceed the soft bound. \\
-$a_y^{\max}$ & $3\,\mathrm{m/s^2}$ & LC & UN~R79 limit for automated steering of cars; equals $a_y^{\mathrm{lim}}$ (\texttt{controller.tex}). \\
+$a_y^{\max}$ & $3\,\mathrm{m/s^2}$ & FCP, LK, LC & UN~R79 limit for automated steering of cars; equals $a_y^{\mathrm{lim}}$ (\texttt{controller.tex}). \\
 $a_y^{\mathrm{soft}}$ & $1\,\mathrm{m/s^2}$ & LC & UN~R79: an automated lane change adds at most $1\,\mathrm{m/s^2}$. \\
-$v_y^{\max}$ & $1.5\,\mathrm{m/s}$ & LC & A $3.6\,\mathrm{m}$ change in $5\,\mathrm{s}$ peaks at $1.08\,\mathrm{m/s}$ (and $0.86\,\mathrm{m/s^2}$). \\
+$v_y^{\max}$ & $1.5\,\mathrm{m/s}$ & FCP, LK, LC & A $3.6\,\mathrm{m}$ change in $5\,\mathrm{s}$ peaks at $1.08\,\mathrm{m/s}$ (and $0.86\,\mathrm{m/s^2}$). \\
+$T_y^{\min},\ T_y^{\max}$ & $1,\ 5\,\mathrm{s}$ & FCP, LK & Lateral settling time search; upper bound $Nh$. \\
+$\Delta T_y$ & $0.1\,\mathrm{s}$ & FCP, LK & Search step equal to $h$; first feasible profile. \\
 $\epsilon_y;\ d_1$ & $0.1\,\mathrm{m};\ 0.8\,\mathrm{m}$ & LC & Controller error $9.2\,\mathrm{cm}$; $d_1=(W_{\mathrm{lane}}-W_E)/2$ keeps the body in the lane. \\
 $\delta_{\mathrm{lane}}$ & $0.8\,\mathrm{m}$ & Obstacle lanes & $(W_{\mathrm{lane}}-W_E)/2$; equal vehicle widths (\texttt{scenario.tex}). \\
 $m_y;\ d_2$ & $0.75\,\mathrm{m};\ 2.75\,\mathrm{m}$ & Sel.; LC & $d_2=(W_E+W_S)/2+m_y$. $m_y$: above the error of \texttt{controller.tex}, below $W_{\mathrm{lane}}-W_E$. \\

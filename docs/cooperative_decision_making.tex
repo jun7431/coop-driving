@@ -34,7 +34,7 @@ The shared input from each vehicle is its set of \textbf{feasible candidate traj
 \mathcal J_v=\{J_v^i:i\in\Iset_v\},\qquad v\in\{E,O\}.
 \]
 $T_v^i=\{(p_{x,k}^{v,i},v_{x,k}^{v,i},p_{y,k}^{v,i},v_{y,k}^{v,i})\}_{k=0}^N$
-(with $v_{y,k}=0$ for FCP/LK) is a predicted state trajectory;
+is a predicted state trajectory;
 $J_v^i$ is its finalized candidate cost (optimization cost plus applicable selection terms).
 All shared candidates have already passed their own vehicle's feasibility check.
 
@@ -86,7 +86,7 @@ J_{ij}^{\mathrm{joint}}=J_E^i+J_O^j,\qquad
 If $|\mathcal M|=1$, both vehicles select its unique element $(i^*,j^*)$.
 If $|\mathcal M|>1$, follow tie-breaking rule.
 Each vehicle stores its own copy of the selected joint trajectory (\texttt{non\_communicating\_decision\_making.tex}, Sec.~2)
-executes its first $T_{\mathrm{plan}}$.
+and executes its first $T_{\mathrm{plan}}$.
 \paragraph{Fallback Mode.}
 If $\Fset=\varnothing$, both vehicles enter Fallback Mode.
 Each vehicle independently performs maximum longitudinal

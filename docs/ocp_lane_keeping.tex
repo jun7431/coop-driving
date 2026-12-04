@@ -31,7 +31,7 @@
 \item Longitudinal state $\bm x_k=[p_{x,k},v_{x,k}]^{\mathsf T}$, control $a_{x,k}$, and per-step slack $s_k$ are used.
 \item Set $h=0.1\,\mathrm{s}$ and $N=50$. The initial state is fixed before the QCQP.
 \item Use only the nearest non-communicating vehicle ahead in the current lane (minimum positive measured longitudinal centre gap; \texttt{scenario.tex}, Sec.~3), selected once per planning cycle. It maintains constant velocity: $a_x^{\mathrm{obs}}=0$, $\vxobs\ge 0$, with known initial position and speed.
-\item The lateral reference is fixed at $p_{y,k}=p_y^{\mathrm{cen}}$ and tracked by a lower-level controller.
+\item The lateral reference converges to the current lane centre $p_y^{\mathrm{cen}}$.
 \end{itemize}
 
 \textbf{Obstacle prediction (given):}
@@ -60,7 +60,7 @@ Fix the QCQP initial state as
 \begin{equation}
  p_{x,0}=\tilde p_{x,0},\qquad v_{x,0}=\max(0,\min(\tilde v_{x,0},\vxst)).
 \end{equation}
-The lateral reference remains $p_{y,k}=p_y^{\mathrm{cen}}$; the selected lateral state is not used in the QCQP.
+Generate the lateral profile from $(\tilde p_{y,0},\tilde v_{y,0})$ to $p_y^{\mathrm{cen}}$ (\texttt{lateral\_profile.tex}). If infeasible, discard the LK candidate; otherwise combine it with the feasible longitudinal solution.
 
 \section*{3. Convex QCQP Formulation}
 \textbf{Decision variables:} $\bm a_x=[a_{x,0},\ldots,a_{x,N-1}]^{\mathsf T}$,

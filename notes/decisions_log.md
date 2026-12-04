@@ -967,3 +967,16 @@ docs 변경(`fcp.tex`, `cooperative_decision_making.tex`, `simulation.tex`, 미�
 | 새 테스트 `tests/test_lateral_profile.py`, config 범위 검사 4개 | `tests/test_lateral_profile.py`, `tests/test_config.py` | docs | 해당 없음 |
 
 검증(실행함): 전체 407개 통과(경고 6개는 이전과 같음).
+
+## 시간 파라미터 한곳 정리 반영: N = 100(10 s 예측 구간), T_y^max·ΔT_y 유도값 (2026-12-04)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| `planner.N = 100`(Nh = 10 s) | `configs/v3.toml` | docs(team) | `simulation.tex` 1절 |
+| config 키 `planner.T_y_max`, `planner.delta_T_y` 삭제. `PlannerConfig`의 읽기 전용 속성 `T_y_max = N h`, `delta_T_y = h`로 계산(N·h가 바뀌어도 따라감). 두 키를 넣으면 알 수 없는 키로 거부. `T_y_min ≤ T_y_max` 검사는 `T_y_min ≤ N h`와 같아져 삭제 | `config.py:PlannerConfig`, `configs/v3.toml` | team(사용자 승인, 권장안 a) | `simulation.tex` 3절 |
+| `settling_times`의 상한을 `min(T_y_max, N h)` 대신 `T_y_max`로(docs 식 그대로, 값은 같음) | `planners/lateral.py:settling_times` | docs | `lateral_profile.tex` 3절 |
+| `T_sim / h`가 양의 정수가 아니면 설정 거부 | `config.py:Config.__post_init__` | docs | `simulation.tex` 1절 |
+| 전체 범위 그림의 앞쪽 최대 범위 `VIEW_AHEAD_MAX` 250 → 450 m(v_max·Nh = 400 m + 50 m). 그림만 바뀜 | `viz.py` | team(사용자 승인, 권장안) | docs에 없음(그림) |
+| N = 50 전제 테스트 기대값 수정: 기본값 N = 100, T_y 탐색 91개·마지막 10 s, 거부 사례 `k_target=100`·`T_y_min=10.1`, 삭제된 두 키와 `T_sim=12.05`를 거부 사례로, CLI 배열 길이는 `N+1`로 계산, 마감 초과 테스트 `T_sim=10.5`(> Nh), `test_multi_obstacle.py` 주석 | `tests/test_config.py`, `test_lateral_profile.py`, `test_cli.py`, `test_time_budget.py`, `test_multi_obstacle.py` | team(사용자 승인) | 해당 없음 |
+
+검증(실행함): 전체 408개 통과(47.5 s, 경고 17개). 변경 전 코드는 407개 통과, 경고 6개. 경고는 모두 같은 종류(`common.py:70` "Solution may be inaccurate")이고, N = 100에서 QP가 커져 늘어남. 해당 해를 받아들이는지는 기존 `solver.accept_inaccurate` 규칙을 따름.

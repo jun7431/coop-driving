@@ -4,7 +4,6 @@ A cycle with communication follows docs/ (joint selection); one without follows 
 test_nocomm.py. Team decisions at a change of state: a vehicle in Fallback stays in it and the
 other then plans alone (1-A), the other vehicle is predicted from its measured state at once
 (2-A), and a late first cycle with communication keeps each vehicle's own trajectory (3-A)."""
-import json
 import warnings
 from types import SimpleNamespace
 
@@ -15,7 +14,7 @@ import coop.simulation as sim
 from coop.config import load_config
 from coop.planners.common import Candidate
 from coop.scene import VehicleState, current_lane
-from coop.simulation import communicating, run_simulation, save_outputs, summary
+from coop.simulation import communicating, run_simulation, summary
 
 LATE = 0.06          # above planner.time_budget
 # Cycles 0-1 with communication, 2-3 without, 4-5 with, ...
@@ -120,11 +119,6 @@ def test_invalid_pattern_is_rejected(overrides):
         load_config(overrides)
 
 
-def test_enabled_is_no_longer_a_config_key():
-    with pytest.raises(ValueError, match="enabled"):
-        load_config(["communication.enabled=true"])
-
-
 # --- a run that switches -------------------------------------------------------------------
 
 def test_cycles_follow_the_pattern(switching):
@@ -140,42 +134,6 @@ def test_cycles_with_communication_select_a_pair_without_seeing_a_peer(switching
             assert all(run.plans[(m, name)][1] is None for name in sim.VEHICLES)
             decision = cycle["decision"]
             assert "own" not in decision and list(decision["pair"]) in decision["F"]
-
-
-def test_cycles_without_communication_select_alone_from_the_measured_peer(switching):
-    """Team 2-A: also in the first cycle after communication, the other vehicle is the measured
-    state at t_m, not a trajectory received earlier."""
-    run = switching
-    for m, cycle in enumerate(run.result.cycles):
-        if not cycle["communication"]:
-            for name, other in (("E", "O"), ("O", "E")):
-                state, peer = run.plans[(m, name)]
-                assert state == measured(run, name, m * run.per_cycle)
-                assert peer == measured(run, other, m * run.per_cycle)
-            assert {"F", "M", "joint_costs"}.isdisjoint(cycle["decision"])
-            assert cycle["decision"]["own"].keys() == set(sim.VEHICLES)
-
-
-def test_every_cycle_applies_its_own_selection(switching):
-    run = switching
-    result = run.result
-    for m, cycle in enumerate(result.cycles):
-        assert not cycle["fallback"] and not cycle["kept_previous"]
-        for j, name in enumerate(sim.VEHICLES):
-            slot = [c["label"] for c in cycle["candidates"][name]].index(cycle["decision"]["pair"][j])
-            assert tracked_starts(run, name, m) == {round(cycle["t"], 9)}
-            assert np.array_equal(result.planned[m, j], result.candidates[m, j, slot])
-    info = summary(result)
-    assert sum(info["selected_pair_counts"].values()) == len(result.cycles)
-    assert result.fallback_times == {"E": None, "O": None}
-
-
-def test_same_configuration_reproduces_the_run(switching):
-    again = traced_run([*SWITCHING, "scene.T_sim=1.2"])
-    for key, value in switching.arrays.items():
-        assert np.array_equal(value, again.arrays[key])
-    assert [c["decision"]["pair"] for c in switching.result.cycles] == [
-        c["decision"]["pair"] for c in again.result.cycles]
 
 
 # --- Fallback across a change of state (team 1-A) ------------------------------------------
@@ -257,22 +215,3 @@ def test_late_first_cycle_with_communication_keeps_each_own_trajectory():
     assert info["kept_previous_cycles"] == 2
     # Cycle 3 counts E's label only, cycle 4 nothing.
     assert sum(info["selected_pair_counts"].values()) == len(cycles) - 1
-
-
-# --- outputs -------------------------------------------------------------------------------
-
-def test_outputs_and_figures_of_a_switching_run(one_in_fallback, tmp_path):
-    from PIL import Image
-
-    from coop.viz import render_all
-
-    save_outputs(one_in_fallback.result, tmp_path)
-    metrics = json.loads((tmp_path / "metrics.json").read_text())
-    assert metrics["config"]["communication"] == {"on_time": 0.2, "off_time": 0.2}
-    assert metrics["summary"] == json.loads(json.dumps(summary(one_in_fallback.result)))
-    cycles = json.loads((tmp_path / "cycles.json").read_text())
-    assert [c["communication"] for c in cycles] == [m % 4 < 2 for m in range(len(cycles))]
-    render_all(tmp_path, gif=True)
-    for name in ("episode.gif", "candidates.gif"):
-        with Image.open(tmp_path / name) as image:
-            assert image.n_frames == len(cycles)

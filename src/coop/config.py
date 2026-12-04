@@ -163,6 +163,9 @@ class PlannerConfig:
     d_safe: float
     window_tol: float
     delta_lane: float
+    T_y_min: float
+    T_y_max: float
+    delta_T_y: float
     delta_p_x: float
     delta_v_x: float
     delta_p_y: float
@@ -175,12 +178,16 @@ class PlannerConfig:
                                     "a_x_soft", "delta_a_x", "a_x_set", "delta_v", "fcp_j_max",
                                     "a_y_max", "a_y_soft", "v_y_max",
                                     "delta_p_x", "delta_v_x", "delta_p_y", "delta_v_y", "window_tol",
-                                    "delta_lane"))
+                                    "delta_lane", "T_y_min", "T_y_max", "delta_T_y"))
         _nonnegative("planner", self, ("eps_y", "d_1", "d_2", "d_x_margin", "d_safe"))
         _require(0 < self.k_target < self.N, "planner.k_target must satisfy 0 < k_target < N")
         _require(self.a_x_soft <= self.a_x_max, "planner.a_x_soft must not exceed planner.a_x_max")
         _require(self.a_y_soft <= self.a_y_max, "planner.a_y_soft must not exceed planner.a_y_max")
         _require(self.time_budget <= self.h, "planner.time_budget must not exceed planner.h")
+        # lateral_profile.tex Sec. 3: the settling-time set must not be empty (team 2026-12-04).
+        _require(self.T_y_min <= self.T_y_max, "planner.T_y_min must not exceed planner.T_y_max")
+        _require(self.T_y_min <= self.N * self.h,
+                 "planner.T_y_min must not exceed planner.N * planner.h")
 
 
 @dataclass(frozen=True)

@@ -62,7 +62,7 @@ def test_planners_use_the_selected_state_and_the_measured_lane():
     planners = Planners(config)
     seen = {}
 
-    def spy(p_x0, v_x0, p_cen, p_des):
+    def spy(p_x0, v_x0, p_cen, p_des, lateral):
         seen.update(p_x0=p_x0, v_x0=v_x0, p_cen=p_cen)
         return []
     planners.fcp.plan = spy

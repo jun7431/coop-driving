@@ -6,6 +6,7 @@ import numpy as np
 
 from ..config import Config
 from .common import Candidate, Obstacle, Trajectory, accept, integrate, solve
+from .lateral import LateralProfile
 
 
 class LaneKeepingPlanner:
@@ -83,9 +84,12 @@ class LaneKeepingPlanner:
         return ok, status, reason, a, s, p_x, v_x
 
     def plan(self, p_x0: float, v_x0: float, p_y_cen: float, p_y_des: float,
-             obstacle: Obstacle) -> Candidate:
-        """Candidate K behind the leading non-communicating vehicle ``obstacle``."""
+             obstacle: Obstacle, lateral: LateralProfile | None) -> Candidate:
+        """Candidate K behind the leading non-communicating vehicle ``obstacle``, combined with
+        the lateral profile ``lateral`` (lateral_profile.tex); None discards K (Sec. 2)."""
         P, w = self.planner, self.cost
+        if lateral is None:
+            return Candidate("K", False, status="discarded", reason="lateral profile infeasible")
         v_init = max(0.0, min(v_x0, P.v_x_steady))   # Sec. 2: clipped initial speed
         tried = []
         for j, a_brake in enumerate(self.brake_levels()):
@@ -96,9 +100,9 @@ class LaneKeepingPlanner:
             j_opt = self.objective(p_x, v_x, a, s)
             lane = float(abs(p_y_des - p_y_cen))
             terms = {"J_opt": j_opt, "C_lane": lane, "a_brake": a_brake, "j": j,
-                     "v_x0": v_init, "tried": tried}
-            trajectory = Trajectory(P.h, p_x, np.full(P.N + 1, p_y_cen), v_x, a,
-                                    np.zeros(P.N + 1), np.zeros(P.N))
+                     "v_x0": v_init, "tried": tried, "T_y": lateral.T_y}
+            trajectory = Trajectory(P.h, p_x, lateral.p_y.copy(), v_x, a,
+                                    lateral.v_y.copy(), lateral.a_y.copy())
             return Candidate("K", True, trajectory, j_opt + w.w_l * lane, terms, status)
         return Candidate("K", False, cost_terms={"tried": tried, "v_x0": v_init},
                          status=tried[-1][1], reason="infeasible up to a_brake = a_x_max")

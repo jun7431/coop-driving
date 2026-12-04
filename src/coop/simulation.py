@@ -28,6 +28,7 @@ from .cooperation import (
     select_pair,
 )
 from .planners.common import Candidate, Obstacle
+from .planners.lateral import lateral_profile
 from .planners.fcp import FcpPlanner
 from .planners.lane_change import LaneChangePlanner
 from .planners.lane_keeping import LaneKeepingPlanner
@@ -240,15 +241,18 @@ class Planners:
         p_cen = scene.lane_center(current_lane(state.p_y, scene))
         p_des = scene.lane_center(getattr(scene, f"preferred_lane_{name}"))
         mode = planning_mode(state, obstacles, scene, self.config.planner.delta_lane)
+        # simulation.tex Sec. 1 step 3: one common lateral profile for FCP/LK per planning vehicle.
+        lateral = lateral_profile(p_y0, v_y0, p_cen, getattr(scene, f"W_{name}"), scene,
+                                  self.config.planner, self.config.solver.constraint_tol)
         if mode is Mode.FCP:
-            return mode, self.fcp.plan(p_x0, v_x0, p_cen, p_des)
+            return mode, self.fcp.plan(p_x0, v_x0, p_cen, p_des, lateral)
         length = getattr(scene, f"L_{name}")
         # Team Q11: every non-communicating vehicle; the LC planner keeps those in the
         # current and target lanes (ocp_lane_change.tex Sec. 1).
         others = [Obstacle(o.p_x, o.p_y, o.v_x, lengths[id(o)]) for o in obstacles]
         lead = leading_obstacle(state, obstacles, self.config)
         keep = self.lk.plan(p_x0, v_x0, p_cen, p_des,
-                            Obstacle(lead.p_x, lead.p_y, lead.v_x, lengths[id(lead)]))
+                            Obstacle(lead.p_x, lead.p_y, lead.v_x, lengths[id(lead)]), lateral)
         return mode, [*self.lc.plan(p_x0, v_x0, p_y0, v_y0, p_des, length, others,
                                     lane_p_y=state.p_y), keep]
 

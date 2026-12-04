@@ -20,6 +20,7 @@ def test_defaults_match_docs():
     assert (planner.d_2, selection.m_y, selection.m_x, planner.d_safe) == (2.75, 0.75, 30, 15)
     assert planner.d_x_margin == 30
     assert planner.delta_lane == 0.8
+    assert (planner.T_y_min, planner.T_y_max, planner.delta_T_y) == (1, 5, 0.1)
     # fcp.tex Sec. 1: j = -3..3, delta_v = 3 m/s
     assert (planner.fcp_j_max, planner.delta_v) == (3, 3)
     # controller.tex Sec. 1
@@ -55,6 +56,10 @@ def test_defaults_match_docs():
     "planner.fcp_j_max=1.5",        # integer required
     "planner.delta_lane=0",
     "planner.delta_lane=1.9",       # above W_lane / 2: the nearest lane would not be assigned
+    "planner.T_y_min=0",
+    "planner.delta_T_y=0",
+    "planner.T_y_max=0.5",          # below T_y_min
+    "planner.T_y_min=5.1",          # above N h = 5 s: no settling time to search
 ])
 def test_invalid_values_are_rejected(override):
     with pytest.raises(ValueError):

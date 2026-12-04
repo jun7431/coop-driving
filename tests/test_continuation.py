@@ -135,8 +135,9 @@ def test_without_any_communication_every_cycle_plans_independently():
 
 def test_record_expires_after_the_horizon():
     """0 <= k < N: with N = 5 the record of cycle 0 is continued for k = 1..4 only."""
+    # T_y_min <= N h (lateral_profile.tex Sec. 3) is required for the short horizon.
     result = run(["communication.on_time=0.1", "communication.off_time=1.0", "scene.T_sim=0.8",
-                  "planner.N=5", "planner.k_target=3"])
+                  "planner.N=5", "planner.k_target=3", "planner.T_y_min=0.5"])
     cycles = result.cycles
     for m in range(1, 5):
         assert cycles[m]["decision_mode"]["E"] == "continuation"

@@ -162,6 +162,7 @@ class PlannerConfig:
     d_x_margin: float
     d_safe: float
     window_tol: float
+    delta_lane: float
     delta_p_x: float
     delta_v_x: float
     delta_p_y: float
@@ -173,7 +174,8 @@ class PlannerConfig:
         _positive("planner", self, ("N", "h", "time_budget", "v_x_max", "v_x_steady", "a_x_max",
                                     "a_x_soft", "delta_a_x", "a_x_set", "delta_v", "fcp_j_max",
                                     "a_y_max", "a_y_soft", "v_y_max",
-                                    "delta_p_x", "delta_v_x", "delta_p_y", "delta_v_y", "window_tol"))
+                                    "delta_p_x", "delta_v_x", "delta_p_y", "delta_v_y", "window_tol",
+                                    "delta_lane"))
         _nonnegative("planner", self, ("eps_y", "d_1", "d_2", "d_x_margin", "d_safe"))
         _require(0 < self.k_target < self.N, "planner.k_target must satisfy 0 < k_target < N")
         _require(self.a_x_soft <= self.a_x_max, "planner.a_x_soft must not exceed planner.a_x_max")
@@ -301,6 +303,10 @@ class Config:
                  "planner.h must be an integer multiple of scene.dt_sim")
         _require(self.planner.a_x_max <= self.controller.accel_scale,
                  "planner.a_x_max must not exceed controller.accel_scale (controller.tex Sec. 4)")
+        # scenario.tex Sec. 3, obstacle lane assignment: the nearest lane is always assigned
+        # (W_lane - delta_lane >= W_lane / 2) and at most two lanes are.
+        _require(self.planner.delta_lane <= self.scene.W_lane / 2,
+                 "planner.delta_lane must not exceed scene.W_lane / 2")
         # Team: the communication state changes only at the start of a planning cycle.
         for name in ("on_time", "off_time"):
             cycles = getattr(self.communication, name) / self.planner.h

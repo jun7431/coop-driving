@@ -112,13 +112,13 @@ def test_mode_is_oap_iff_some_obstacle_is_ahead_in_the_current_lane(config, mult
                 obstacles = [ObstacleState(vehicle.p_x + side * 20.0 * (i + 1), lane_centre(scene, lane), 10.0)
                              for i, (lane, side) in enumerate(chosen)]
                 expected = Mode.OAP if (own_lane, +1) in chosen else Mode.FCP
-                assert planning_mode(vehicle, obstacles, scene) is expected
+                assert planning_mode(vehicle, obstacles, scene, config.planner.delta_lane) is expected
     # Through the scene: S1 (lane 3) and S3 (lane 2) leave O in FCP; S2 (lane 1) is ahead of O and behind E.
     world = initial_state(multi.scene)
     S, S1, S2, S3 = world.obstacles
-    assert planning_mode(world.O, (S, S1, S3), multi.scene) is Mode.FCP
-    assert planning_mode(world.O, world.obstacles, multi.scene) is Mode.OAP
-    assert planning_mode(world.E, world.obstacles, multi.scene) is Mode.OAP
+    assert planning_mode(world.O, (S, S1, S3), multi.scene, multi.planner.delta_lane) is Mode.FCP
+    assert planning_mode(world.O, world.obstacles, multi.scene, multi.planner.delta_lane) is Mode.OAP
+    assert planning_mode(world.E, world.obstacles, multi.scene, multi.planner.delta_lane) is Mode.OAP
 
 
 def test_contact_is_checked_against_every_obstacle():

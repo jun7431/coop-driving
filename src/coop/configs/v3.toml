@@ -66,6 +66,7 @@ d_2 = 2.75              # simulation.tex: (W_E + W_S)/2 + m_y
 d_x_margin = 30.0        # PROVISIONAL (simulation.tex Sec. 3, team 2026-12-04)
 d_safe = 15.0            # PROVISIONAL
 window_tol = 1e-5        # team 2026-12-03 (decisions_log): LC window test |dx| <= d_safe + window_tol; AI-provisional
+delta_lane = 0.8         # simulation.tex Sec. 3: obstacle lane assignment, (W_lane - W_E)/2 (scenario.tex Sec. 3)
 delta_p_x = 0.5          # simulation.tex Sec. 3: initial-state tolerances (initial tuning values)
 delta_v_x = 0.5
 delta_p_y = 0.2

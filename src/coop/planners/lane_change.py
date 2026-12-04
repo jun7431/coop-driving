@@ -5,7 +5,7 @@ import cvxpy as cp
 import numpy as np
 
 from ..config import Config
-from ..scene import current_lane
+from ..scene import current_lane, obstacle_lanes
 from .common import Candidate, Obstacle, Trajectory, accept, integrate, solve
 
 SIGMA = {"L": +1, "R": -1}
@@ -88,8 +88,11 @@ class LaneChangePlanner:
         # Sec. 1 corridor: the current-lane side extends to the lane edge, so a measured
         # p_y in the current lane is never projected.
         p_min, p_max = (p_cen - half, p_tar + d_1) if sigma > 0 else (p_tar - d_1, p_cen + half)
-        centre = [o for o in obstacles if current_lane(o.p_y, self.scene) == lane]
-        target = [o for o in obstacles if current_lane(o.p_y, self.scene) == target_lane]
+        # Sec. 1: one virtual obstacle per assigned lane that is current or target, so an
+        # obstacle assigned to both lanes is in both lists (scenario.tex Sec. 3).
+        lanes = [obstacle_lanes(o.p_y, self.scene, self.planner.delta_lane) for o in obstacles]
+        centre = [o for o, ls in zip(obstacles, lanes) if lane in ls]
+        target = [o for o, ls in zip(obstacles, lanes) if target_lane in ls]
         return sigma, p_cen, p_tar, p_min, p_max, centre, target
 
     def plan_one(self, label, p_x0, v_x0, p_y0, v_y0, p_y_des, L_ego, obstacles,

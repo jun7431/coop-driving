@@ -119,7 +119,7 @@ def other_vehicle(name: str) -> str:
 
 def leading_obstacle(vehicle: VehicleState, obstacles, config: Config) -> ObstacleState:
     """Team Q10: the nearest non-communicating vehicle ahead in the current lane."""
-    ahead = [o for o in obstacles if is_ahead(vehicle, o, config.scene)]
+    ahead = [o for o in obstacles if is_ahead(vehicle, o, config.scene, config.planner.delta_lane)]
     return min(ahead, key=lambda o: o.p_x - vehicle.p_x)
 
 
@@ -179,7 +179,7 @@ class Planners:
         p_x0, v_x0, p_y0, v_y0 = (initial[q] for q in STATE_KEYS)
         p_cen = scene.lane_center(current_lane(state.p_y, scene))
         p_des = scene.lane_center(getattr(scene, f"preferred_lane_{name}"))
-        mode = planning_mode(state, obstacles, scene)
+        mode = planning_mode(state, obstacles, scene, self.config.planner.delta_lane)
         if mode is Mode.FCP:
             return mode, self.fcp.plan(p_x0, v_x0, p_cen, p_des)
         length = getattr(scene, f"L_{name}")

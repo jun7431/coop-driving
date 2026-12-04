@@ -47,14 +47,14 @@ def test_mode_selection_in_default_scene(config):
     scene = config.scene
     world = initial_state(scene)
     # scenario.tex Sec. 3: E has S ahead (OAP), O has nothing ahead in lane 1 (FCP).
-    assert planning_mode(world.E, [world.S], scene) is Mode.OAP
-    assert planning_mode(world.O, [world.S], scene) is Mode.FCP
+    assert planning_mode(world.E, [world.S], scene, config.planner.delta_lane) is Mode.OAP
+    assert planning_mode(world.O, [world.S], scene, config.planner.delta_lane) is Mode.FCP
     # Once E is a lane-1 vehicle it plans in FCP.
     crossed = replace(world.E, p_y=scene.W_lane / 2 + 1e-6)
-    assert planning_mode(crossed, [world.S], scene) is Mode.FCP
+    assert planning_mode(crossed, [world.S], scene, config.planner.delta_lane) is Mode.FCP
     # S behind is not "ahead".
     past = replace(world.E, p_x=world.S.p_x + 1.0)
-    assert not is_ahead(past, world.S, scene)
+    assert not is_ahead(past, world.S, scene, config.planner.delta_lane)
 
 
 def test_vehicle_speed_stays_in_bounds(config):

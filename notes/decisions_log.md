@@ -890,3 +890,17 @@ docs 변경(`fcp.tex`, `cooperative_decision_making.tex`, `simulation.tex`, 미�
 검증(실행함): 전체 테스트 367개 통과(경고 6개는 변경 전과 같음). 기본 장면 1회(scratchpad): 접촉·Fallback 없음, 선택 조합이 `L,0` 32 / `0,0` 88 → `L,0` 32 / `0,0` 62 / `+1,0` 26 cycle로 바뀜.
 
 참고(team): 30 m 여유에서는 `D_obs`가 가까운 장면(예: grid 50–90 m)에서 Fallback이 늘 수 있음. `simulation.tex` 89·98행의 `scenario.tex` 참조(`≥1.92`, `d_safe ≤ 15 m`)는 `scenario.tex`에 해당 내용이 없음(기존부터).
+
+## 장면 grid 범위 변경 반영 (2026-12-04)
+
+`scenario.tex` 4절 표와 139행 개수가 바뀜(사용자가 docs에서 직접 수정, 커밋 8c0b488): `v0_E` 25–30 m/s(6개), `v0_O` 25–40 m/s(16개), `D_O` −100–100 m(21개, 변경 없음), `D_obs` 100–250 m(16개). 6 · 16 · 21 · 16 = 32,256 장면 × 5 패턴 = 161,280회. 위 "통신 패턴 비교용 장면 grid"의 48,510 장면 grid를 대체함.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| grid 축 범위와 개수를 새 표에 맞춤 | `scripts/gen_grid_jobs.py:AXES`, docstring | team(docs) | `scenario.tex` 4절 표 |
+| 테스트 기대값 `GRID`, `N_SCENES = 32256` (사용자 승인) | `tests/test_gen_grid_jobs.py` | team(docs, 사용자 승인) | `scenario.tex` 4절 표 |
+
+검증(실행함): 전체 테스트 367개 통과(경고 6개는 이전과 같음). grid 실행은 하지 않음.
+
+미해결(team):
+- 141행 "small `D_obs` that lead to Fallback Mode or contact": 최소 `D_obs`가 100 m가 되어 grid 안에 Fallback·접촉 장면이 남는지 확인하지 않음(`m_x` = `d_x_margin` = 30 m 기준 미실행).

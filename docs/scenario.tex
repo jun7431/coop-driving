@@ -128,15 +128,15 @@ The communication patterns (\texttt{simulation.tex}, Sec.~1) are compared on a g
 \begin{tabular}{@{}llll@{}}
 \toprule
 Symbol & Range & Step & Values \\ \midrule
-$v_0^E$ & $24$ to $33\,\mathrm{m/s}$ & $1\,\mathrm{m/s}$ & $10$ \\
-$v_0^O$ & $30$ to $40\,\mathrm{m/s}$ & $1\,\mathrm{m/s}$ & $11$ \\
+$v_0^E$ & $25$ to $30\,\mathrm{m/s}$ & $1\,\mathrm{m/s}$ & $6$ \\
+$v_0^O$ & $25$ to $40\,\mathrm{m/s}$ & $1\,\mathrm{m/s}$ & $16$ \\
 $D_O$ & $-100$ to $100\,\mathrm{m}$ & $10\,\mathrm{m}$ & $21$ \\
-$D_{\mathrm{obs}}$ & $50$ to $250\,\mathrm{m}$ & $10\,\mathrm{m}$ & $21$ \\
+$D_{\mathrm{obs}}$ & $100$ to $250\,\mathrm{m}$ & $10\,\mathrm{m}$ & $16$ \\
 \bottomrule
 \end{tabular}
 \end{center}
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
-\item All combinations are used: $10\cdot11\cdot21\cdot21=48\,510$ scenes, $242\,550$ runs. Every other parameter keeps its default of Sec.~2; in particular $v_x^{\mathrm{obs}}=0$.
+\item All combinations are used: $32256$ scenes, $161280$ runs. Every other parameter keeps its default of Sec.~2; in particular $v_x^{\mathrm{obs}}=0$.
 \item $D_O<0$ means that $O$ starts ahead of $E$: $p_{x,0}^O=-D_O>0$.
 \item The ranges are set before the runs and do not depend on the results. The grid also contains scenes in which all patterns give the same result, and scenes with a small $D_{\mathrm{obs}}$ that lead to Fallback Mode or contact, so that Fallback Mode is evaluated as well.
 \end{itemize}

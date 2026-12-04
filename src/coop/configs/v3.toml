@@ -39,9 +39,10 @@ D_obs_range = 2.0        # PROVISIONAL: uniform offset on D_obs; S = sampled p_x
 [communication]          # simulation.tex Sec. 1 (T_on, T_off)
 on_time = 4.0            # from t = 0: delay-free V2V of docs/ for on_time, then no V2V for off_time,
 off_time = 0.0           # repeated to the end of the run; integer multiples of planner.h.
-                         # Without V2V nothing is exchanged; each vehicle sees the other as a
-                         # non-communicating vehicle and selects its own lowest-cost feasible
-                         # candidate (Fallback and the deadline rule apply per vehicle).
+                         # Without V2V nothing is exchanged; each vehicle continues its valid
+                         # local joint record, otherwise sees the other as a non-communicating
+                         # vehicle and selects its own lowest-cost feasible candidate
+                         # (non_communicating_decision_making.tex).
                          # Team patterns (on_time, off_time): (4, 0) always V2V, (3, 1), (2, 2),
                          # (1, 3), (0, 4) never V2V
 

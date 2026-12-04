@@ -1,6 +1,7 @@
 """Communication patterns (simulation.tex Sec. 1; notes/decisions_log.md):
 from t = 0 the vehicles communicate for communication.on_time, then not for off_time, repeated.
-A cycle with communication follows docs/ (joint selection); one without follows the rules of
+A cycle with communication follows docs/ (joint selection); one without continues a valid
+stored joint trajectory (test_continuation.py) or otherwise follows the rules of
 test_nocomm.py. Team decisions at a change of state: a vehicle in Fallback stays in it and the
 other then plans alone (1-A), the other vehicle is predicted from its measured state at once
 (2-A), and a late first cycle with communication keeps each vehicle's own trajectory (3-A)."""
@@ -19,6 +20,10 @@ from coop.simulation import communicating, run_simulation, summary
 LATE = 0.06          # above planner.time_budget
 # Cycles 0-1 with communication, 2-3 without, 4-5 with, ...
 SWITCHING = ("communication.on_time=0.2", "communication.off_time=0.2")
+# A tolerance below the tracking error makes every stored joint trajectory invalid
+# (non_communicating_decision_making.tex Sec. 3), so cycles without communication plan
+# independently instead of continuing it.
+NO_CONTINUATION = ("planner.delta_p_x=1e-12", "planner.delta_v_y=1e-12")
 TEAM_PATTERNS = [(4, 0), (3, 1), (2, 2), (1, 3), (0, 4)]     # seconds with, without
 
 
@@ -83,7 +88,8 @@ def switching():
 @pytest.fixture(scope="module")
 def one_in_fallback():
     """O gets no feasible candidate in cycle 2, a cycle without communication."""
-    return traced_run([*SWITCHING, "scene.T_sim=1.0"], blocked=lambda m, name: (m, name) == (2, "O"))
+    return traced_run([*SWITCHING, *NO_CONTINUATION, "scene.T_sim=1.0"],
+                      blocked=lambda m, name: (m, name) == (2, "O"))
 
 
 # --- configuration -------------------------------------------------------------------------
@@ -171,7 +177,7 @@ def test_other_vehicle_plans_alone_also_with_communication(one_in_fallback):
 
 def test_no_feasible_pair_with_communication_stops_both_until_the_end():
     """docs/: F empty puts both vehicles in Fallback; it is kept over later changes of state."""
-    run = traced_run([*SWITCHING, "scene.T_sim=0.8"], blocked=lambda m, name: (m, name) == (4, "E"))
+    run = traced_run([*SWITCHING, *NO_CONTINUATION, "scene.T_sim=0.8"], blocked=lambda m, name: (m, name) == (4, "E"))
     result, h = run.result, run.result.config.planner.h
     assert result.cycles[4]["communication"] and result.cycles[4]["decision"]["F"] == []
     assert result.fallback_times == {"E": pytest.approx(4 * h), "O": pytest.approx(4 * h)}
@@ -184,7 +190,7 @@ def test_no_feasible_pair_with_communication_stops_both_until_the_end():
 
 
 def test_no_feasible_candidate_without_communication_stops_that_vehicle_only():
-    run = traced_run([*SWITCHING, "scene.T_sim=0.4"], blocked=lambda m, name: (m, name) == (2, "E"))
+    run = traced_run([*SWITCHING, *NO_CONTINUATION, "scene.T_sim=0.4"], blocked=lambda m, name: (m, name) == (2, "E"))
     assert not run.result.cycles[2]["communication"]
     assert run.result.cycles[3]["fallback_vehicles"] == {"E": True, "O": False}
 
@@ -196,7 +202,7 @@ def test_late_first_cycle_with_communication_keeps_each_own_trajectory():
     late in cycle 4, the first with communication: both keep what they track, each with its own
     start time, although these two were never checked as a pair."""
     late = {(3, "O"), (4, "E")}
-    run = traced_run([*SWITCHING, "scene.T_sim=0.6"],
+    run = traced_run([*SWITCHING, *NO_CONTINUATION, "scene.T_sim=0.6"],
                      plan_delay=lambda m, name: LATE if (m, name) in late else 0.0)
     result, h = run.result, run.result.config.planner.h
     cycles = result.cycles

@@ -1,12 +1,12 @@
-"""Closed-loop simulation (simulation.tex): measure, mode, plan, select, track.
+"""Closed-loop simulation (simulation.tex Sec. 1): measure, decide, plan, select, track.
 
-Every planning period h the vehicles plan from the selected initial state (step 3), select a pair
-(or enter Fallback), and the controller tracks the selected trajectories for
-h / dt_sim simulation steps. Contact and road departure are recorded only.
+Every planning period h each vehicle decides how to proceed (step 2): plan cooperatively
+(cooperative_decision_making.tex), continue its local joint record without replanning, or plan
+independently (non_communicating_decision_making.tex). The controller then tracks the reference
+of each vehicle for h / dt_sim simulation steps. Contact and road departure are recorded only.
 
-Communication (simulation.tex Sec. 1; communication.on_time, communication.off_time): in a cycle
-without communication nothing is exchanged and each vehicle selects for itself; see
-communicating and plan_alone.
+Communication (simulation.tex Sec. 1; communication.on_time, communication.off_time): see
+communicating, joint_validity and plan_alone.
 """
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ from .scene import (
     current_lane,
     initial_state,
     is_ahead,
+    obstacle_names,
     planning_mode,
     road_departures,
     sample_scene,
@@ -139,7 +140,7 @@ def select_initial_state(measured: VehicleState, previous: TimedTrajectory | Non
     """
     measured_values = {"p_x": measured.p_x, "v_x": measured.v_x, "p_y": measured.p_y, "v_y": measured.v_y}
     k = None if previous is None else round((t_m - previous.t0) / P.h)
-    if k is None or not 1 <= k <= P.N:
+    if k is None or not 0 <= k <= P.N:
         return measured_values, dict.fromkeys(STATE_KEYS, "measured")
     T = previous.trajectory
     planned = {"p_x": T.p_x[k], "v_x": T.v_x[k], "p_y": T.p_y[k], "v_y": T.v_y[k]}
@@ -149,6 +150,65 @@ def select_initial_state(measured: VehicleState, previous: TimedTrajectory | Non
         values[q] = float(planned[q] if use_previous else measured_values[q])
         source[q] = "previous" if use_previous else "measured"
     return values, source
+
+
+# non_communicating_decision_making.tex Sec. 2: stored state components of E, O and of every
+# non-communicating vehicle (S and the extra obstacles, team 2026-12-04).
+VEHICLE_KEYS = STATE_KEYS
+OBSTACLE_KEYS = ("p_x", "v_x", "p_y")
+
+
+@dataclass(frozen=True)
+class JointRecord:
+    """non_communicating_decision_making.tex Sec. 2: a vehicle's local copy of the joint trajectory
+    selected cooperatively in cycle ``m0``. ``states[v][q]`` holds q_{v,k}^{*,(m0)}, k = 0..N, for
+    v in E, O and every non-communicating vehicle; ``modes`` (FCP/OAP of E and O at m0) is kept
+    for the log and figures only."""
+    m0: int
+    pair: tuple[str, str]
+    feasible: bool                 # F_{i*j*}^{(m0)}
+    states: dict
+    modes: dict
+
+
+def joint_record(m0: int, plans: dict, pair, feasible_pairs, world: WorldState, P) -> JointRecord:
+    """Sec. 2: the selected pair's state trajectories and the obstacles predicted from their
+    states measured at t_m0 with constant v_x and fixed p_y."""
+    states = {}
+    for name, label in zip(VEHICLES, pair):
+        T = next(c for c in plans[name].candidates if c.label == label).trajectory
+        states[name] = {q: np.array(getattr(T, q), dtype=float) for q in VEHICLE_KEYS}
+    k = np.arange(P.N + 1)
+    for name, o in zip(obstacle_names(len(world.extras)), world.obstacles):
+        states[name] = {"p_x": o.p_x + o.v_x * P.h * k, "v_x": np.full(P.N + 1, o.v_x),
+                        "p_y": np.full(P.N + 1, o.p_y)}
+    return JointRecord(m0, tuple(pair), list(pair) in [list(f) for f in feasible_pairs], states,
+                       {n: plans[n].mode.value for n in VEHICLES})
+
+
+def measured_components(world: WorldState) -> dict[str, dict[str, float]]:
+    values = {n: {q: getattr(getattr(world, n), q) for q in VEHICLE_KEYS} for n in VEHICLES}
+    for name, o in zip(obstacle_names(len(world.extras)), world.obstacles):
+        values[name] = {q: getattr(o, q) for q in OBSTACLE_KEYS}
+    return values
+
+
+def joint_validity(record: JointRecord, m: int, world: WorldState, P) -> tuple[bool, int, str | None]:
+    """non_communicating_decision_making.tex Sec. 3: F = 1, 0 <= k < N with k = m - m0, and
+    |measured - stored| <= delta_q for every stored component. The index is checked before the
+    stored states are read. Returns (valid, k, reason): reason is None if valid, otherwise
+    "infeasible_pair", "horizon" or "<vehicle>.<component>" of the first violation found."""
+    k = m - record.m0
+    if not record.feasible:
+        return False, k, "infeasible_pair"
+    if not 0 <= k < P.N:
+        return False, k, "horizon"
+    measured = measured_components(world)
+    for name, components in record.states.items():
+        for q, stored in components.items():
+            if abs(measured[name][q] - stored[k]) > getattr(P, f"delta_{q}"):
+                return False, k, f"{name}.{q}"
+    return True, k, None
 
 
 class Planners:
@@ -369,12 +429,15 @@ def run_simulation(config: Config, clock=instant) -> SimulationResult:
     With the default clock that time is zero, so the deadline is met in every cycle; a caller
     that wants planning to take time passes its own clock (tests/test_time_budget.py).
 
-    simulation.tex Sec. 1 and team decisions (notes/decisions_log.md): a cycle is planned
-    jointly (plan_jointly) only if the vehicles communicate in it (communicating) and neither
-    is in Fallback Mode; otherwise each vehicle that is not in Fallback plans alone
-    (plan_alone). Nothing of an earlier cycle is carried over a change of the communication
-    state but each vehicle's own last selected trajectory. A vehicle in Fallback stays in it
-    until the end of the run."""
+    simulation.tex Sec. 1, step 2 (Decide), per vehicle not in Fallback Mode:
+    - with communication and both vehicles active: plan cooperatively (plan_jointly); a pair
+      selected on time overwrites each vehicle's local joint record;
+    - with communication and the partner in Fallback Mode: plan independently (plan_alone);
+    - without communication: continue the local joint record if it is valid (joint_validity),
+      tracking it with its own t0 = t_m0 and no planning; otherwise plan independently.
+    Independent planning, failed validity and entry into Fallback clear the local joint record
+    but not the individual reference ``timed`` (initial-state selection, step 3). A vehicle in
+    Fallback stays in it until the end of the run."""
     started = wallclock.perf_counter()
     scene, seed = sample_scene(config)
     config = type(config)(**{**{f: getattr(config, f) for f in config.__dataclass_fields__}, "scene": scene})
@@ -388,6 +451,7 @@ def run_simulation(config: Config, clock=instant) -> SimulationResult:
     log.record_state(world, config)
     cycles, planned, cycle_candidates = [], [], []
     timed: dict[str, TimedTrajectory] = {}        # the last selected trajectory of each vehicle
+    records: dict[str, JointRecord | None] = dict.fromkeys(VEHICLES)   # local joint records
     active: dict[str, TimedTrajectory] = {}       # the trajectory each vehicle tracks
     centre: dict[str, float] = {}                 # lane centre at Fallback entry (team Q8)
     fallback_times = dict.fromkeys(VEHICLES)
@@ -398,12 +462,40 @@ def run_simulation(config: Config, clock=instant) -> SimulationResult:
         comm = communicating(m, config)
         planning = [n for n in VEHICLES if n not in centre]
         plans, fields, entering = {}, {}, {}
+        decision_mode = {n: "fallback" for n in centre}
+        validity, continuation = {}, {}
         if comm and len(planning) == len(VEHICLES):
             plans, fields, entering = plan_jointly(planners, states, world.obstacles, timed, t_m,
                                                    config, clock)
-        elif planning:
-            plans, fields, entering = plan_alone(planners, planning, states, world.obstacles, timed,
-                                                 t_m, config, clock)
+            decision_mode |= dict.fromkeys(VEHICLES, "cooperative")
+            if not fields["kept_previous"] and not entering:
+                # cooperative_decision_making.tex Sec. 3: each vehicle stores its own copy.
+                pair, feasible = fields["decision"]["pair"], fields["decision"]["F"]
+                for name in VEHICLES:
+                    records[name] = joint_record(m, plans, pair, feasible, world, P)
+        else:
+            alone = []
+            for name in planning:
+                stored = records[name]
+                if not comm and stored is not None:
+                    valid, k, reason = joint_validity(stored, m, world, P)
+                    validity[name] = {"valid": valid, "k": k, "reason": reason}
+                    if valid:
+                        # Sec. 4: the individual reference is the stored joint trajectory.
+                        assert round(timed[name].t0 / P.h) == stored.m0
+                        continuation[name] = {"m0": stored.m0, "k": k, "pair": list(stored.pair),
+                                              "mode": stored.modes[name]}
+                        decision_mode[name] = "continuation"
+                        continue
+                alone.append(name)
+            for name in alone:
+                records[name] = None
+                decision_mode[name] = "independent"
+            if alone:
+                plans, fields, entering = plan_alone(planners, alone, states, world.obstacles, timed,
+                                                     t_m, config, clock)
+        for name in entering:
+            records[name] = None
         for name, cause in entering.items():
             # Team Q8, 4-b: lane centre at Fallback entry, kept until the end of the run.
             centre[name] = scene.lane_center(current_lane(states[name].p_y, scene))
@@ -415,7 +507,9 @@ def run_simulation(config: Config, clock=instant) -> SimulationResult:
                 if name in centre else timed[name])
         in_fallback = {n: n in centre for n in VEHICLES}
         record = {"cycle": m, "t": t_m, "communication": comm,
-                  "fallback": any(in_fallback.values()), "fallback_vehicles": in_fallback}
+                  "fallback": any(in_fallback.values()), "fallback_vehicles": in_fallback,
+                  "decision_mode": decision_mode, "validity": validity,
+                  "continuation": continuation}
         if plans:
             record |= {"modes": {n: plans[n].mode.value for n in plans},
                        "candidates": {n: [candidate_record(c) for c in plans[n].candidates]
@@ -475,6 +569,7 @@ def summary(result: SimulationResult) -> dict:
             **{n: sum(1 for c in planned_cycles if c["deadline_missed"][n]) for n in VEHICLES},
             "any": len(planned_cycles) - len(on_time)},
         "kept_previous_cycles": sum(1 for c in planned_cycles if c["kept_previous"]),
+        "continuation_cycles": sum(1 for c in result.cycles if c["continuation"]),
         "max_compute_time_s": {n: max((c["compute_time"][n] for c in planned_cycles), default=None)
                                for n in VEHICLES},
         "tie_broken_cycles": sum(1 for c in result.cycles if c.get("decision", {}).get("tie_broken")),

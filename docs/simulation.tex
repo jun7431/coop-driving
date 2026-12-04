@@ -26,7 +26,12 @@
 \vspace{-5pt}
 
 \section*{1. Simulation Loop}
-One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks:} simulation step $\Delta t=0.01\,\mathrm{s}$; planning period $T_{\mathrm{plan}}=h=0.1\,\mathrm{s}=10\,\Delta t$, cycle $m$ starts at $t_m=mT_{\mathrm{plan}}$; horizon $Nh=5\,\mathrm{s}$; run length $T_{\mathrm{sim}}=12\,\mathrm{s}$ ($120$ cycles). States are exact. \textbf{Computation time} is counted in simulation time only: planning and selection take no time, so every cycle meets the $50\,\mathrm{ms}$ deadline of \texttt{system\_overview.tex}, and the real time a computation takes has no effect on a run. \textbf{Communication:} every cycle is either with communication or without it (\texttt{system\_overview.tex}). From $t=0$ the cycles are with communication for $T_{\mathrm{on}}$, then without it for $T_{\mathrm{off}}$, repeated until $T_{\mathrm{sim}}$; $T_{\mathrm{on}}$ and $T_{\mathrm{off}}$ are set in config and are \prov{} multiples of $T_{\mathrm{plan}}$. Five patterns are compared on the same scene, $(T_{\mathrm{on}},T_{\mathrm{off}})=(4,0)$, $(3,1)$, $(2,2)$, $(1,3)$, $(0,4)\,\mathrm{s}$: pattern~1 (default) communicates in every cycle, pattern~5 in none, and the $4\,\mathrm{s}$ period of patterns 2--4 repeats three times in $T_{\mathrm{sim}}$. $E$ and $O$ exchange Fallback status and, when planning cooperatively, candidates without delay, only in a cycle with communication.
+One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks (common to all planners and the controller):}
+\[
+\Delta t=0.01\,\mathrm{s},\qquad h=T_{\mathrm{plan}}=0.1\,\mathrm{s},\qquad N=100,\qquad T_{\mathrm{horizon}}=Nh=10\,\mathrm{s}.
+\]
+Cycle $m$ starts at $t_m=mh$; run length $T_{\mathrm{sim}}=12\,\mathrm{s}$.
+Require $h/\Delta t$ and $T_{\mathrm{sim}}/h$ to be positive integers; the run has $T_{\mathrm{sim}}/h$ cycles. States are exact. \textbf{Computation time} is counted in simulation time only: planning and selection take no time, so every cycle meets the $50\,\mathrm{ms}$ deadline of \texttt{system\_overview.tex}, and the real time a computation takes has no effect on a run. \textbf{Communication:} every cycle is either with communication or without it (\texttt{system\_overview.tex}). From $t=0$ the cycles are with communication for $T_{\mathrm{on}}$, then without it for $T_{\mathrm{off}}$, repeated until $T_{\mathrm{sim}}$; $T_{\mathrm{on}}$ and $T_{\mathrm{off}}$ are set in config and are \prov{} multiples of $T_{\mathrm{plan}}$. Five patterns are compared on the same scene, $(T_{\mathrm{on}},T_{\mathrm{off}})=(4,0)$, $(3,1)$, $(2,2)$, $(1,3)$, $(0,4)\,\mathrm{s}$: pattern~1 (default) communicates in every cycle, pattern~5 in none, and the $4\,\mathrm{s}$ period of patterns 2--4 repeats three times in $T_{\mathrm{sim}}$. $E$ and $O$ exchange Fallback status and, when planning cooperatively, candidates without delay, only in a cycle with communication.
 \begin{center}
 \begin{tikzpicture}[font=\footnotesize,
   blk/.style={draw=black!55,rounded corners=1.5pt,fill=black!4,text width=3.0cm,
@@ -36,7 +41,7 @@ One run drives the scene of \texttt{scenario.tex} in closed loop. \textbf{Clocks
 \node[blk] (b2) at (3.6,0)  {\textbf{2\ \ Decide}\\continue or plan};
 \node[blk] (b3) at (7.2,0)  {\textbf{3\ \ Plan}\\FCP or OAP};
 \node[blk] (b4) at (10.8,0) {\textbf{4\ \ Select}\\joint / individual};
-\node[blk] (b5) at (14.4,0) {\textbf{5\ \ Track}\\$10$ steps of $\Delta t$};
+\node[blk] (b5) at (14.4,0) {\textbf{5\ \ Track}\\$h/\Delta t$ steps of $\Delta t$};
 \draw[arr] (b1) -- (b2);
 \draw[arr] (b2) -- (b3);
 \draw[arr] (b3) -- (b4);
@@ -61,7 +66,7 @@ q_{v,k_v}^{*,(m_v^{\mathrm{ref}})},&\text{if the reference exists, }0\le k_v\le 
 \]
 Check the index before accessing states. Apply candidate-specific clipping and feasibility checks in \texttt{fcp.tex}, \texttt{ocp\_lane\_keeping.tex}, and \texttt{ocp\_lane\_change.tex}. For FCP/LK, generate one common lateral profile per planning vehicle (\texttt{lateral\_profile.tex}).
 \item \textbf{Select.} Apply \texttt{cooperative\_decision\_making.tex} or \texttt{non\_communicating\_decision\_making.tex} according to Step~2, including their Fallback entry rules and joint record updates. Replace each individual reference only when a new candidate is selected; clearing a local joint record does not clear its individual reference or the other vehicle's record.
-\item \textbf{Track.} For $10$ simulation steps, track the active reference (\texttt{controller.tex}) or execute Fallback Mode. Advance the model of Sec.~2. For a new reference set $t_0=t_m$; during continuation retain $t_0=t_{m_0}$ and execute $[t_m,t_m+h]$.
+\item \textbf{Track.} For $h/\Delta t$ simulation steps, track the active reference (\texttt{controller.tex}) or execute Fallback Mode. Advance the model of Sec.~2. For a new reference set $t_0=t_m$; during continuation retain $t_0=t_{m_0}$ and execute $[t_m,t_m+h]$.
 \end{enumerate}
 
 \section*{2. Vehicle Model, Checks and Log}
@@ -99,12 +104,12 @@ $a_x^{\max}$ & $6\,\mathrm{m/s^2}$ & FCP, LK, Fallback & Hard braking; a car rea
 $a_x^{\mathrm{soft}}$ & $2\,\mathrm{m/s^2}$ & FCP, LK & ISO~15622 ACC limits: $2.0$ accelerating, $3.5$ braking. \\
 $\Delta a_x$ & $1\,\mathrm{m/s^2}$ & LK & Brake levels $2,3,\ldots,6\,\mathrm{m/s^2}$: five solves at most. \\
 $a_x^{\mathrm{set}}$ & $1\,\mathrm{m/s^2}$ & LC & A mid-size car has about $1$--$2\,\mathrm{m/s^2}$ left at $30$--$40\,\mathrm{m/s}$ (estimate). \\
-$\Delta v;\ k_{\mathrm{target}}$ & $3\,\mathrm{m/s};\ 30$ & FCP & Speed changes $j\Delta v$, $j=-3,\ldots,3$; mean acceleration $j\,\mathrm{m/s^2}$ over $3\,\mathrm{s}$. The $|j|=3$ candidates exceed the soft bound. \\
+$\Delta v;\ k_{\mathrm{target}}$ & $3\,\mathrm{m/s};\ 30$ & FCP & Speed changes $j\Delta v$, $j=-3,\ldots,3$; mean acceleration $j\Delta v/(k_{\mathrm{target}}h)$; $0<k_{\mathrm{target}}<N$. \\
 $a_y^{\max}$ & $3\,\mathrm{m/s^2}$ & FCP, LK, LC & UN~R79 limit for automated steering of cars; equals $a_y^{\mathrm{lim}}$ (\texttt{controller.tex}). \\
 $a_y^{\mathrm{soft}}$ & $1\,\mathrm{m/s^2}$ & LC & UN~R79: an automated lane change adds at most $1\,\mathrm{m/s^2}$. \\
-$v_y^{\max}$ & $1.5\,\mathrm{m/s}$ & FCP, LK, LC & A $3.6\,\mathrm{m}$ change in $5\,\mathrm{s}$ peaks at $1.08\,\mathrm{m/s}$ (and $0.86\,\mathrm{m/s^2}$). \\
-$T_y^{\min},\ T_y^{\max}$ & $1,\ 5\,\mathrm{s}$ & FCP, LK & Lateral settling time search; upper bound $Nh$. \\
-$\Delta T_y$ & $0.1\,\mathrm{s}$ & FCP, LK & Search step equal to $h$; first feasible profile. \\
+$v_y^{\max}$ & $1.5\,\mathrm{m/s}$ & FCP, LK, LC & A rest-to-rest cubic lane change over $Nh$ has peak speed $3W_{\mathrm{lane}}/(2Nh)$ and peak acceleration magnitude $6W_{\mathrm{lane}}/(Nh)^2$. \\
+$T_y^{\min},\ T_y^{\max}$ & $1\,\mathrm{s},\ Nh$ & FCP, LK & Lateral settling time search; require $T_y^{\min}\le Nh$. \\
+$\Delta T_y$ & $h$ & FCP, LK & First feasible profile. \\
 $\epsilon_y;\ d_1$ & $0.1\,\mathrm{m};\ 0.8\,\mathrm{m}$ & LC & Controller error $9.2\,\mathrm{cm}$; $d_1=(W_{\mathrm{lane}}-W_E)/2$ keeps the body in the lane. \\
 $\delta_{\mathrm{lane}}$ & $0.8\,\mathrm{m}$ & Obstacle lanes & $(W_{\mathrm{lane}}-W_E)/2$; equal vehicle widths (\texttt{scenario.tex}). \\
 $m_y;\ d_2$ & $0.75\,\mathrm{m};\ 2.75\,\mathrm{m}$ & Sel.; LC & $d_2=(W_E+W_S)/2+m_y$. $m_y$: above the error of \texttt{controller.tex}, below $W_{\mathrm{lane}}-W_E$. \\

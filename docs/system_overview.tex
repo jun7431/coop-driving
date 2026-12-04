@@ -38,7 +38,7 @@ obstacles using locally available information.
 synchronized. Communication is either ideal or absent. Under ideal communication,
 exchanged information is complete and delay-free. Without communication, nothing
 is exchanged, including decision modes. Each active vehicle continues its own part of a locally valid stored joint trajectory; otherwise it plans independently, treating the other as an obstacle.
-A delay of at most the $0.1\,\mathrm{s}$ replanning period is treated as ideal
+A delay of at most the replanning period $T_{\mathrm{plan}}$ (\texttt{simulation.tex}, Sec.~1) is treated as ideal
 communication, because the information arrives no later than the start of the
 next planning cycle; a longer delay is treated as no communication.
 \end{itemize}
@@ -78,7 +78,7 @@ Planning and selection are decentralized. Both vehicles use the same decision ru
 \item \textbf{Local planning:} When a new plan is required, select FCP or OAP as in \texttt{scenario.tex}, Sec.~3. FCP generates speed-change candidates (\texttt{fcp.tex}); OAP generates lane-keeping and lane-change candidates (\texttt{ocp\_lane\_keeping.tex}, \texttt{ocp\_lane\_change.tex}).
 \item \textbf{Cooperative decision making:} Exchange feasible candidates and costs, check pairwise collisions, and minimize joint cost (\texttt{cooperative\_decision\_making.tex}).
 \item \textbf{Non-communicating decision making:} Continue a valid stored joint trajectory without replanning; otherwise plan and select independently (\texttt{non\_communicating\_decision\_making.tex}). A vehicle entering Fallback Mode stops planning and clears only its own joint record. Its partner plans independently if informed through communication; otherwise it uses its local validity check.
-\item \textbf{Execution and replanning:} Track the selected or continued reference for $0.1\,\mathrm{s}$, with a $5\,\mathrm{s}$ planning horizon (\texttt{simulation.tex}). Planning and selection must finish within $50\,\mathrm{ms}$. On a deadline miss, the cooperative pair (or the affected independent vehicle) continues its previous reference if a full execution interval remains; otherwise enter Fallback Mode. This deadline rule is separate from joint trajectory validity and is not exercised in the simulation.
+\item \textbf{Execution and replanning:} Track the selected or continued reference for $T_{\mathrm{plan}}$, with planning horizon $T_{\mathrm{horizon}}$ (\texttt{simulation.tex}, Sec.~1). Planning and selection must finish within $50\,\mathrm{ms}$. On a deadline miss, the cooperative pair (or the affected independent vehicle) continues its previous reference if a full execution interval remains; otherwise enter Fallback Mode. This deadline rule is separate from joint trajectory validity and is not exercised in the simulation.
 \end{itemize}
 
 \end{document}

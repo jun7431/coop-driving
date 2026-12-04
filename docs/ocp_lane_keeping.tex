@@ -29,7 +29,7 @@
 \section*{1. Problem Setting and Assumptions}
 \begin{itemize}[leftmargin=1.5em,topsep=1pt,itemsep=1pt]
 \item Longitudinal state $\bm x_k=[p_{x,k},v_{x,k}]^{\mathsf T}$, control $a_{x,k}$, and per-step slack $s_k$ are used.
-\item Set $h=0.1\,\mathrm{s}$ and $N=50$. The initial state is fixed before the QCQP.
+\item Use $h,N$ from \texttt{simulation.tex}, Sec.~1. The initial state is fixed before the QCQP.
 \item Use only the nearest non-communicating vehicle ahead in the current lane (minimum positive measured longitudinal centre gap; \texttt{scenario.tex}, Sec.~3), selected once per planning cycle. It maintains constant velocity: $a_x^{\mathrm{obs}}=0$, $\vxobs\ge 0$, with known initial position and speed.
 \item The lateral reference converges to the current lane centre $p_y^{\mathrm{cen}}$.
 \end{itemize}

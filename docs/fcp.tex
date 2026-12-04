@@ -22,7 +22,7 @@
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
 \item For any vehicle $v$, independently generate seven candidates indexed by $j\in\{-3,-2,-1,0,1,2,3\}$: acceleration ($j>0$), constant-speed ($j=0$), and deceleration ($j<0$).
 \item $\bm x_k=[p_{x,k},v_{x,k}]^{\mathsf T}$; control $a_{x,k}$; slack $s_k\ge0$; the lateral profile is shared by all seven candidates.
-\item $h=0.1\,\mathrm{s}$, $N=50$; initial state is fixed before candidate generation.
+\item Use $h,N$ from \texttt{simulation.tex}, Sec.~1; initial state is fixed before candidate generation.
 \end{itemize}
 \begin{center}
 \small

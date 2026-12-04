@@ -29,7 +29,7 @@
 \begin{itemize}[leftmargin=1.5em,topsep=2pt,itemsep=1pt]
 \item Left and right lane-change candidates are generated independently. For each candidate, consider non-communicating obstacles assigned to the current or destination lane (\texttt{scenario.tex}, Sec.~3).
 \item The coordinate axes are $+x$ along travel and $+y$ to the left; vehicles and obstacles are modeled as axis-aligned rectangles.
-\item A point-mass lateral model is used, with $h=0.1\,\mathrm{s}$ and $N=50$ ($T=5\,\mathrm{s}$).
+\item A point-mass lateral model is used, with $h,N$ from \texttt{simulation.tex}, Sec.~1.
 \item The initial ego state, longitudinal profile, and obstacle trajectories are fixed before the QP. Obstacle lane assignments are fixed over the horizon.
 \end{itemize}
 

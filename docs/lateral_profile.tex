@@ -20,7 +20,7 @@
 For vehicle $v\in\{E,O\}$, use the selected initial lateral state
 $(\tilde p_{y,0},\tilde v_{y,0})$ without clipping (\texttt{simulation.tex}, Sec.~1)
 and the current lane centre $p_y^{\mathrm{cen}}$ (\texttt{scenario.tex}, Sec.~3).
-Let $t$ denote time relative to the current planning cycle. For $0<T_y\le Nh$,
+Use $h,N$ from \texttt{simulation.tex}, Sec.~1. Let $t$ denote time relative to the current planning cycle. For $0<T_y\le Nh$,
 \begin{align*}
 p_y(t)&=c_0+c_1t+c_2t^2+c_3t^3,\\
 v_y(t)&=c_1+2c_2t+3c_3t^2,\\
@@ -66,7 +66,7 @@ These checks guarantee the nominal continuous-time lateral bounds, not collision
 Use $T_y^{\min},T_y^{\max},\Delta T_y$ from \texttt{simulation.tex}, Sec.~3.
 Test increasing times in
 \[
-\mathcal T_y=\{T_y^{\min}+j\Delta T_y:j=0,1,\ldots,\ T_y^{\min}+j\Delta T_y\le \min(T_y^{\max},Nh)\}.
+\mathcal T_y=\{T_y^{\min}+j\Delta T_y:j=0,1,\ldots,\ T_y^{\min}+j\Delta T_y\le T_y^{\max}\}.
 \]
 Select the first feasible time $T_y^*=\min\{T_y\in\mathcal T_y:F_y(T_y)=1\}$.
 If none exists, the lateral profile is infeasible (all FCP candidates or the LK candidate are discarded).

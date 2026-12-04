@@ -101,11 +101,11 @@ def test_own_selection_is_the_lowest_cost_feasible_candidate():
     sel = load_config().selection
     decision = select_own(own_plan(Mode.OAP, {"L": 3.0, "K": 5.0}, infeasible=("R",)), sel)
     assert (decision.fallback, decision.label, decision.tie_broken) == (False, "L", False)
-    decision = select_own(own_plan(Mode.FCP, {"A": -1.0, "C": -2.0, "D": 0.0}), sel)
-    assert (decision.label, decision.minimizers) == ("C", ("C",))
+    decision = select_own(own_plan(Mode.FCP, {"+1": -1.0, "0": -2.0, "-1": 0.0}), sel)
+    assert (decision.label, decision.minimizers) == ("0", ("0",))
 
 
-@pytest.mark.parametrize("mode, labels", [(Mode.OAP, ("L", "R", "K")), (Mode.FCP, ("A", "C", "D"))])
+@pytest.mark.parametrize("mode, labels", [(Mode.OAP, ("L", "R", "K")), (Mode.FCP, ("+1", "0", "-1"))])
 def test_no_feasible_candidate_is_fallback(mode, labels):
     decision = select_own(own_plan(mode, {}, infeasible=labels), load_config().selection)
     assert decision.fallback and decision.label is None
@@ -113,12 +113,15 @@ def test_no_feasible_candidate_is_fallback(mode, labels):
 
 @pytest.mark.parametrize("mode, tied, expected", [
     (Mode.OAP, ("L", "R", "K"), "K"), (Mode.OAP, ("L", "R"), "R"),
-    (Mode.FCP, ("A", "C", "D"), "C"), (Mode.FCP, ("A", "D"), "D"),
+    (Mode.FCP, ("+1", "0", "-1"), "0"), (Mode.FCP, ("+1", "-1"), "-1"),
+    (Mode.FCP, ("-3", "-2", "-1", "0", "+1", "+2", "+3"), "0"),
+    (Mode.FCP, ("-3", "-2", "+1", "+2", "+3"), "-2"), (Mode.FCP, ("-3", "+1", "+2", "+3"), "-3"),
+    (Mode.FCP, ("+1", "+2", "+3"), "+1"), (Mode.FCP, ("+2", "+3"), "+2"),
 ])
 def test_own_ties_follow_the_team_order(mode, tied, expected):
-    """Team: OAP K > R > L, FCP C > D > A among the minimum-cost candidates."""
+    """simulation.tex Select: OAP K > R > L, FCP 0 > -1 > -2 > -3 > 1 > 2 > 3 among the minimum-cost candidates."""
     sel = load_config().selection
-    decision = select_own(own_plan(mode, {label: 1.0 + 0.5 * sel.tie_atol * i
+    decision = select_own(own_plan(mode, {label: 1.0 + 0.1 * sel.tie_atol * i
                                           for i, label in enumerate(tied)}), sel)
     assert (decision.label, decision.tie_broken) == (expected, True)
     assert set(decision.minimizers) == set(tied)
@@ -171,10 +174,12 @@ def test_peer_ahead_in_the_own_lane_alone_gives_oap_and_peer_behind_is_ignored()
 
 
 def test_peer_keeps_its_own_length():
-    """The peer of E is an L_O-long vehicle. At the same speed 16 m ahead in the left lane it
-    is outside the overlap distance (L_E + L)/2 + d_x_margin of ocp_lane_change.tex Sec. 3
-    for L = 5 (15 m) and inside it over the whole horizon for L = 9 (17 m)."""
-    peer, state = VehicleState(16.0, 3.6, 0.0, 30.0), VehicleState(0.0, 0.0, 0.0, 30.0)
+    """The peer of E is an L_O-long vehicle. At the same speed ahead in the left lane, one metre
+    beyond the overlap distance (L_E + L)/2 + d_x_margin of ocp_lane_change.tex Sec. 3 for
+    L = 5, it is outside it for L = 5 and inside it over the whole horizon for L = 9."""
+    P = load_config().planner
+    gap = (5.0 + 5.0) / 2 + P.d_x_margin + 1.0          # inside (5 + 9)/2 + d_x_margin
+    peer, state = VehicleState(gap, 3.6, 0.0, 30.0), VehicleState(0.0, 0.0, 0.0, 30.0)
     S = ObstacleState(200.0, 0.0, 0.0)       # ahead of E: OAP; no overlap window in L
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)

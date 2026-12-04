@@ -13,9 +13,9 @@ import gen_grid_jobs  # noqa: E402
 import run_batch  # noqa: E402
 
 # scenario.tex Sec. 4: (first, last, step, number of values)
-GRID = {"v0_E": (24.0, 33.0, 1.0, 10), "v0_O": (30.0, 40.0, 1.0, 11),
-        "D_O": (-100.0, 100.0, 10.0, 21), "D_obs": (50.0, 250.0, 10.0, 21)}
-N_SCENES = 48510
+GRID = {"v0_E": (25.0, 30.0, 1.0, 6), "v0_O": (25.0, 40.0, 1.0, 16),
+        "D_O": (-100.0, 100.0, 10.0, 21), "D_obs": (100.0, 250.0, 10.0, 16)}
+N_SCENES = 32256
 # simulation.tex Sec. 1: (T_on, T_off) [s]
 PATTERNS = [(4.0, 0.0), (3.0, 1.0), (2.0, 2.0), (1.0, 3.0), (0.0, 4.0)]
 

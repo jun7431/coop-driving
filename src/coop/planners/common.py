@@ -32,7 +32,7 @@ class Trajectory:
 @dataclass(frozen=True)
 class Candidate:
     """One candidate of a vehicle. Infeasible candidates keep the reason only."""
-    label: str                      # A, C, D (FCP) or L, R, K (OAP)
+    label: str                      # "-3".."0".."+3" (FCP) or L, R, K (OAP)
     feasible: bool
     trajectory: Trajectory | None = None
     cost: float | None = None       # finalized candidate cost J_v^i

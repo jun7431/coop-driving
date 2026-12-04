@@ -57,12 +57,12 @@ def drive(config, selected, state, gains_off=True):
     return states
 
 
-@pytest.mark.parametrize("source", ["fcp_A", "fcp_D", "lk"])
+@pytest.mark.parametrize("source", ["fcp_+1", "fcp_-1", "fcp_+3", "fcp_-3", "lk"])
 def test_feedforward_alone_reproduces_qp_trajectory(config, source):
     """Regression (not stated in docs/): QP dynamics, psi = 0, start on the reference, no saturation
     -> the feedforward alone reproduces (p_x,k, v_x,k) at every t_k."""
     if source.startswith("fcp"):
-        cand = {c.label: c for c in FcpPlanner(config).plan(0.0, 30.0, 0.0, 0.0)}[source[-1]]
+        cand = {c.label: c for c in FcpPlanner(config).plan(0.0, 30.0, 0.0, 0.0)}[source[len("fcp_"):]]
     else:
         cand = LaneKeepingPlanner(config).plan(0.0, 30.0, 0.0, 3.6, Obstacle(150.0, 0.0, 0.0, 5.0))
     T = cand.trajectory

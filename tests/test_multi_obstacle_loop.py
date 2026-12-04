@@ -61,7 +61,7 @@ LOOP_OVERRIDES = ["scene.T_sim=10.0"]
 
 VEHICLES = ("E", "O")
 # cooperative_decision_making.tex Sec. 1: candidate sets I_v of the two planning modes.
-MODE_LABELS = {"FCP": {"A", "C", "D"}, "OAP": {"L", "R", "K"}}
+MODE_LABELS = {"FCP": {"-3", "-2", "-1", "0", "+1", "+2", "+3"}, "OAP": {"L", "R", "K"}}
 # ocp_lane_change.tex Sec. 1: sigma = +1 (Left), -1 (Right); lane 1 is the leftmost
 # (scenario.tex Sec. 1), so the target lane is (current lane - sigma).
 SIGMA = {"L": +1, "R": -1}

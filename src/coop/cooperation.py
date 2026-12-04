@@ -8,17 +8,39 @@ import numpy as np
 
 from .config import PlannerConfig, SelectionConfig
 from .planners.common import Candidate, Trajectory, integrate
+from .planners.fcp import fcp_index, is_fcp_label
 from .scene import Mode
 
-LABELS = {Mode.FCP: ("A", "C", "D"), Mode.OAP: ("L", "R", "K")}
-# Sec. 4 preference orders, highest priority first.
+OAP_LABELS = ("L", "R", "K")
+# Sec. 4 preference orders, highest priority first (lower key = higher priority).
 ORDER_OAP = ("K", "R", "L")
-ORDER_FCP_WITH_OAP = ("D", "C", "A")
-ORDER_FRONT = ("C", "A", "D")
-ORDER_REAR = ("C", "D", "A")
+
+
+def _fcp_key_with_oap(label):
+    """FCP candidate against an OAP vehicle: -1 > -2 > -3 > 0 > 1 > 2 > 3."""
+    j = fcp_index(label)
+    return (0, -j) if j < 0 else (1, j)
+
+
+def _fcp_key_front(label):
+    """Front FCP vehicle: 0 > 1 > 2 > 3 > -1 > -2 > -3 (smaller |j| first within a group)."""
+    j = fcp_index(label)
+    return (0, 0) if j == 0 else ((1, j) if j > 0 else (2, -j))
+
+
+def _fcp_key_rear(label):
+    """Rear FCP vehicle: 0 > -1 > -2 > -3 > 1 > 2 > 3 (smaller |j| first within a group)."""
+    j = fcp_index(label)
+    return (0, 0) if j == 0 else ((1, -j) if j < 0 else (2, j))
+
+
 # Cycle without communication (simulation.tex Sec. 1, Select): order of a vehicle that
-# selects alone, among its own minimum-cost candidates.
-ORDER_ALONE = {Mode.OAP: ("K", "R", "L"), Mode.FCP: ("C", "D", "A")}
+# selects alone, among its own minimum-cost candidates: K > R > L, 0 > -1 > -2 > -3 > 1 > 2 > 3.
+ORDER_ALONE = {Mode.OAP: ORDER_OAP.index, Mode.FCP: _fcp_key_rear}
+
+
+def _is_label(mode: Mode, label) -> bool:
+    return label in OAP_LABELS if mode is Mode.OAP else is_fcp_label(label)
 
 
 class UnsupportedSelection(ValueError):
@@ -37,7 +59,7 @@ class VehiclePlan:
 
     def feasible(self) -> dict[str, Candidate]:
         cands = {c.label: c for c in self.candidates if c.feasible}
-        unknown = cands.keys() - set(LABELS[self.mode])
+        unknown = {label for label in cands if not _is_label(self.mode, label)}
         if unknown:
             raise ValueError(f"{self.name}: labels {sorted(unknown)} do not belong to {self.mode.value}")
         return cands
@@ -86,24 +108,20 @@ def collision_free(c_a: Candidate, c_b: Candidate, d_x: float, d_y: float) -> bo
     return not bool(np.any(hit))
 
 
-def _rank(order, label):
-    return order.index(label)
-
-
 def break_tie(minimizers, E: VehiclePlan, O: VehiclePlan) -> tuple[str, str]:
     """Sec. 4, applied only among the minimum joint-cost pairs."""
     if {E.mode, O.mode} == {Mode.FCP, Mode.OAP}:
         oap = 0 if E.mode is Mode.OAP else 1     # OAP candidate compared first
 
         def key(pair):
-            return (_rank(ORDER_OAP, pair[oap]), _rank(ORDER_FCP_WITH_OAP, pair[1 - oap]))
+            return (ORDER_OAP.index(pair[oap]), _fcp_key_with_oap(pair[1 - oap]))
     else:  # FCP-FCP: the front vehicle's candidate is compared first
         if E.p_x == O.p_x:
             raise UnsupportedSelection("FCP-FCP tie with equal p_x: front and rear are undefined")
         front = 0 if E.p_x > O.p_x else 1
 
         def key(pair):
-            return (_rank(ORDER_FRONT, pair[front]), _rank(ORDER_REAR, pair[1 - front]))
+            return (_fcp_key_front(pair[front]), _fcp_key_rear(pair[1 - front]))
     return min(minimizers, key=key)
 
 
@@ -138,4 +156,4 @@ def select_own(plan: VehiclePlan, config: SelectionConfig) -> OwnDecision:
     if len(minimizers) == 1:
         return OwnDecision(False, minimizers[0], minimizers)
     order = ORDER_ALONE[plan.mode]
-    return OwnDecision(False, min(minimizers, key=order.index), minimizers, True)
+    return OwnDecision(False, min(minimizers, key=order), minimizers, True)

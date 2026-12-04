@@ -56,10 +56,9 @@
 % velocities
 \draw[vel] (O.east) -- ++(1.0,0);
 \node[font=\footnotesize] at (2.3,2.48) {$v_0^O$};
-% candidates of O (FCP, same lane; arrow length ~ distance travelled)
-\draw[cand] (3.05,2.43) -- (7.0,2.43) node[right,font=\scriptsize,text=black] {$A$};
-\draw[cand] (3.05,2.25) -- (5.9,2.25) node[right,font=\scriptsize,text=black] {$C$};
-\draw[cand] (3.05,2.07) -- (4.8,2.07) node[right,font=\scriptsize,text=black] {$D$};
+% candidates of O (FCP, represented by one arrow)
+\draw[cand] (3.05,2.25) -- (7.0,2.25)
+  node[midway,above,font=\scriptsize,text=black] {$j=-3,\ldots,1$};
 \draw[vel] (E.east) -- ++(0.9,0);
 \node[font=\footnotesize] at (5.55,1.58) {$v_0^E$};
 % candidates of E
@@ -89,7 +88,7 @@
 \draw[-{Latex[length=1.8mm]}] (0.3,-1.1) -- ++(0.7,0) node[right,font=\footnotesize] {$x$};
 \draw[-{Latex[length=1.8mm]}] (0.3,-1.1) -- ++(0,0.5) node[above,font=\footnotesize] {$y$};
 \end{tikzpicture}
-\caption{Scene at $t=0$ (top view, not to scale). Dashed: candidates of $E$ (OAP: $L$, $R$, $K$) and of $O$ (FCP: $A$, $C$, $D$, all in lane~1; arrow length suggests the distance travelled). Distances are between vehicle centres.}
+\caption{Scene at $t=0$ (top view, not to scale). Dashed: candidates of $E$ (OAP: $L$, $R$, $K$) and of $O$ (FCP: $j=-3,\ldots,1$ at the default initial speed, represented by a single arrow in lane~1). Candidate arrows are schematic. Distances are between vehicle centres.}
 \label{fig:scene}
 \end{figure}
 
@@ -108,7 +107,7 @@ $D_{\mathrm{turn}}$ & $2000\,\mathrm{m}$ & Left-turn point; sets $p_y^{\mathrm{d
 $W_{\mathrm{lane}}$ & $3.6\,\mathrm{m}$ & Lane width & Survey \\
 $L_E,\ L_O,\ L_S$ & $5\,\mathrm{m}$ & Vehicle lengths & Survey \\
 $W_E,\ W_O,\ W_S$ & $2\,\mathrm{m}$ & Vehicle widths & Survey \\ 
-$v_x^{\max}$ & $40\,\mathrm{m/s}$ & FCP hard speed bound, both vehicles (\texttt{fcp.tex}) & Not a legal limit; leaves room for $O$ to accelerate \\ 
+$v_x^{\max}$ & $40\,\mathrm{m/s}$ & FCP hard speed bound, both vehicles (\texttt{fcp.tex}) & Not a legal limit; limits feasible FCP targets \\ 
 $v_x^{\mathrm{steady}}$ & $30\,\mathrm{m/s}$ & OAP cruising speed and lane-keeping speed bound; only $E$ plans in OAP here & Legal limit \\
 $T_{\mathrm{sim}}$ & $12\,\mathrm{s}$ & Length of one run & Long enough to see the whole maneuver; set in config \\ 
 \bottomrule
@@ -119,6 +118,7 @@ $T_{\mathrm{sim}}$ & $12\,\mathrm{s}$ & Length of one run & Long enough to see t
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
 \item \textbf{Current lane.} The lane whose centre is nearest to the vehicle's $p_y$; $p_y^{\mathrm{cen}}$ is that centre. $E$ becomes a lane-1 vehicle once $p_y^E>W_{\mathrm{lane}}/2$.
 \item \textbf{Ahead.} A non-communicating vehicle is ahead only if it is in the same current lane with a larger $p_x$. A vehicle plans in OAP if some non-communicating vehicle is ahead, otherwise in FCP. In a cycle with communication, $E$ and $O$ do not count as non-communicating vehicles for each other: $O$ learns of $E$'s lane change from the shared trajectories by V2V, not by perception. In a cycle without communication, the other of $E$ and $O$ counts as a non-communicating vehicle in this rule.
+\item \textbf{FCP candidates.} As in \texttt{fcp.tex} and \texttt{simulation.tex}, consider $j=-3,\ldots,3$ with $v_x^{\mathrm{tar},j}=v_{x,0}+j\Delta v$, $\Delta v=3\,\mathrm{m/s}$. Retain only candidates passing the FCP feasibility checks; do not clip target speeds. At the default $v_{x,0}^O=35\,\mathrm{m/s}$, $j=2,3$ exceed $v_x^{\max}$ (targets $41$ and $44\,\mathrm{m/s}$), leaving five candidates as in Fig.~\ref{fig:scene}. The candidate set is recomputed at each planning cycle.
 \end{itemize}
 
 \section*{4. Scene Grid}
@@ -128,15 +128,15 @@ The communication patterns (\texttt{simulation.tex}, Sec.~1) are compared on a g
 \begin{tabular}{@{}llll@{}}
 \toprule
 Symbol & Range & Step & Values \\ \midrule
-$v_0^E$ & $24$ to $33\,\mathrm{m/s}$ & $1\,\mathrm{m/s}$ & $10$ \\
-$v_0^O$ & $30$ to $40\,\mathrm{m/s}$ & $1\,\mathrm{m/s}$ & $11$ \\
+$v_0^E$ & $25$ to $30\,\mathrm{m/s}$ & $1\,\mathrm{m/s}$ & $6$ \\
+$v_0^O$ & $25$ to $40\,\mathrm{m/s}$ & $1\,\mathrm{m/s}$ & $16$ \\
 $D_O$ & $-100$ to $100\,\mathrm{m}$ & $10\,\mathrm{m}$ & $21$ \\
-$D_{\mathrm{obs}}$ & $50$ to $250\,\mathrm{m}$ & $10\,\mathrm{m}$ & $21$ \\
+$D_{\mathrm{obs}}$ & $100$ to $250\,\mathrm{m}$ & $10\,\mathrm{m}$ & $16$ \\
 \bottomrule
 \end{tabular}
 \end{center}
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
-\item All combinations are used: $10\cdot11\cdot21\cdot21=48\,510$ scenes, $242\,550$ runs. Every other parameter keeps its default of Sec.~2; in particular $v_x^{\mathrm{obs}}=0$.
+\item All combinations are used: $32256$ scenes, $161280$ runs. Every other parameter keeps its default of Sec.~2; in particular $v_x^{\mathrm{obs}}=0$.
 \item $D_O<0$ means that $O$ starts ahead of $E$: $p_{x,0}^O=-D_O>0$.
 \item The ranges are set before the runs and do not depend on the results. The grid also contains scenes in which all patterns give the same result, and scenes with a small $D_{\mathrm{obs}}$ that lead to Fallback Mode or contact, so that Fallback Mode is evaluated as well.
 \end{itemize}

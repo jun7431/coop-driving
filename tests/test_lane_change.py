@@ -84,8 +84,12 @@ def test_overlap_window_spans_first_to_last_overlap(config):
     P = config.planner
     p_ego = 30.0 * P.h * np.arange(P.N + 1)
     window = overlap_window(p_ego, Obstacle(60.0, 0.0, 0.0, 5.0), L_EGO, P.d_x_margin, P.N, P.h)
-    # |30 t - 60| <= 5 + 10  <=>  1.5 s <= t <= 2.5 s
-    assert (window.start, window.stop - 1) == (15, 25)
+    # ocp_lane_change.tex Sec. 3: |30 t - 60| <= (L_ego + L_j)/2 + d_x^margin = d
+    #   <=>  (60 - d)/30 <= t <= (60 + d)/30, with t = k h inside the horizon
+    d = (L_EGO + 5.0) / 2 + P.d_x_margin
+    first = max(0, int(np.ceil((60.0 - d) / (30.0 * P.h) - 1e-9)))
+    last = min(P.N, int(np.floor((60.0 + d) / (30.0 * P.h) + 1e-9)))
+    assert (window.start, window.stop - 1) == (first, last)
     assert not overlap_window(p_ego, Obstacle(400.0, 0.0, 0.0, 5.0), L_EGO, P.d_x_margin, P.N, P.h)
 
 
@@ -171,6 +175,8 @@ def test_boundary_coincidence_does_not_break_an_ongoing_lane_change():
     """Grid case B (outputs/grid_my075): E at 32 m/s reaches the S window boundary exactly at
     t = 2.1 s; the window must not grow between cycles, so the lane change completes."""
     from coop.simulation import run_simulation, summary
-    result = run_simulation(load_config(["scene.D_obs=80", "scene.v0_E=32"]), clock=lambda: 0.0)
+    # Regression of a scene found with the earlier 10 m longitudinal margins: kept at those values.
+    result = run_simulation(load_config(["scene.D_obs=80", "scene.v0_E=32", "selection.m_x=10.0",
+                                         "planner.d_x_margin=10.0"]), clock=lambda: 0.0)
     assert result.fallback_time is None
     assert all(t is None for t in summary(result)["first_contact"].values())

@@ -1,8 +1,8 @@
 """Write the jobs files of the scene grid (docs/scenario.tex Sec. 4) for scripts/run_batch.py.
 
 Grid: four scene keys, evenly spaced; every other value keeps its default (v_obs = 0).
-  v0_E 24..33 step 1, v0_O 30..40 step 1, D_O -100..100 step 10 (negative = O starts ahead of E),
-  D_obs 50..250 step 10: 10 * 11 * 21 * 21 = 48,510 scenes.
+  v0_E 25..30 step 1, v0_O 25..40 step 1, D_O -100..100 step 10 (negative = O starts ahead of E),
+  D_obs 100..250 step 10: 6 * 16 * 21 * 16 = 32,256 scenes.
 Every scene runs under the five communication patterns of docs/simulation.tex Sec. 1. One jobs
 file per pattern, with the same scene names in each, so each pattern goes to its own --out folder
 of run_batch.py (outputs/100_0, outputs/75_25, ...).
@@ -18,10 +18,10 @@ import json
 from pathlib import Path
 
 AXES = {  # scene key: (first, last, step)
-    "v0_E": (24.0, 33.0, 1.0),
-    "v0_O": (30.0, 40.0, 1.0),
+    "v0_E": (25.0, 30.0, 1.0),
+    "v0_O": (25.0, 40.0, 1.0),
     "D_O": (-100.0, 100.0, 10.0),
-    "D_obs": (50.0, 250.0, 10.0),
+    "D_obs": (100.0, 250.0, 10.0),
 }
 V_OBS = (0.0,)
 PATTERNS = {  # folder name (share of time with / without V2V): (on_time, off_time) [s]

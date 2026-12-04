@@ -150,8 +150,8 @@ class PlannerConfig:
     a_x_soft: float
     delta_a_x: float
     a_x_set: float
-    delta_v_A: float
-    delta_v_D: float
+    delta_v: float
+    fcp_j_max: int
     k_target: int
     a_y_max: float
     a_y_soft: float
@@ -171,7 +171,7 @@ class PlannerConfig:
     def __post_init__(self):
         _check_types("planner", self)
         _positive("planner", self, ("N", "h", "time_budget", "v_x_max", "v_x_steady", "a_x_max",
-                                    "a_x_soft", "delta_a_x", "a_x_set", "delta_v_A", "delta_v_D",
+                                    "a_x_soft", "delta_a_x", "a_x_set", "delta_v", "fcp_j_max",
                                     "a_y_max", "a_y_soft", "v_y_max",
                                     "delta_p_x", "delta_v_x", "delta_p_y", "delta_v_y", "window_tol"))
         _nonnegative("planner", self, ("eps_y", "d_1", "d_2", "d_x_margin", "d_safe"))

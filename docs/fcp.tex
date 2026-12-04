@@ -20,7 +20,7 @@
 
 \section*{1. Problem Setting and Parameters}
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
-\item For any vehicle $v$, independently generate acceleration ($A$), constant-speed ($C$), and deceleration ($D$) candidates.
+\item For any vehicle $v$, independently generate seven candidates indexed by $j\in\{-3,-2,-1,0,1,2,3\}$: acceleration ($j>0$), constant-speed ($j=0$), and deceleration ($j<0$).
 \item $\bm x_k=[p_{x,k},v_{x,k}]^{\mathsf T}$; control $a_{x,k}$; slack $s_k\ge0$; fixed lateral position $p_{y,k}=p_y^{\mathrm{cen},v}$ (current lane center).
 \item $h=0.1\,\mathrm{s}$, $N=50$; initial state is fixed before candidate generation.
 \end{itemize}
@@ -29,7 +29,7 @@
 \begin{tabularx}{\linewidth}{@{}lX@{}}
 \toprule
 Parameter & Meaning \\ \midrule
-$k_{\mathrm{target}},\ \Delta v_A,\ \Delta v_D$ & Fixed speed-settling index and positive target-speed changes ($0<k_{\mathrm{target}}<N$). \\
+$k_{\mathrm{target}},\ \Delta v$ & Fixed speed-settling index ($0<k_{\mathrm{target}}<N$) and speed increment ($\Delta v=3\,\mathrm{m/s}$). \\
 $v_x^{\max},\ a_x^{\max},\ a_x^{\mathrm{soft}}$ & Hard speed/acceleration bounds and soft acceleration bound. \\
 $\delta_{p_x},\ \delta_{v_x},\ \delta_{p_y},\ \delta_{v_y}$ & Positive initial-state error tolerances. \\
 $T_{\mathrm{term}},\ w_p,\ r_a,\ r_s$ & Terminal-speed reward horizon and positive objective weights. \\
@@ -57,15 +57,11 @@ The lateral reference remains $p_{y,k}=p_y^{\mathrm{cen},v}$; the selected later
 
 \textbf{Fixed target speeds and switching index:}
 \begin{equation}
- v_x^{\mathrm{tar},j}=\begin{cases}
-  v_{x,0}+\Delta v_A, & j=A,\\
-  v_{x,0}, & j=C,\\
-  v_{x,0}-\Delta v_D, & j=D,
- \end{cases}
+ v_x^{\mathrm{tar},j}=v_{x,0}+j\Delta v,\qquad j\in\{-3,-2,-1,0,1,2,3\},
  \qquad v_{x,k}=v_x^{\mathrm{tar},j}\quad(k=k_{\mathrm{target}},\ldots,N).
 \end{equation}
 
-\section*{3. Candidate-Specific Convex QP ($j\in\{A,C,D\}$)}
+\section*{3. Candidate-Specific Convex QP ($j=-3,\ldots,3$)}
 \textbf{Decision variables:} $\bm a_x=[a_{x,0},\ldots,a_{x,N-1}]^{\mathsf T}$,
 $\bm s=[s_0,\ldots,s_{N-1}]^{\mathsf T}$.
 \begin{equation}
@@ -81,15 +77,16 @@ $\bm s=[s_0,\ldots,s_{N-1}]^{\mathsf T}$.
 &-a_x^{\mathrm{soft}}-s_k\le a_{x,k}\le a_x^{\mathrm{soft}}+s_k, && k=0,\ldots,N-1,\\
 &s_k\ge0, && k=0,\ldots,N-1,\\
 &v_{x,k}=v_x^{\mathrm{tar},j}, && k=k_{\mathrm{target}},\ldots,N,\\
-&a_{x,k}\begin{cases}\ge0,& j=A,\\=0,& j=C,\\\le0,& j=D,\end{cases} && k=0,\ldots,N-1.
+&a_{x,k}\begin{cases}\ge0,& j>0,\\=0,& j=0,\\\le0,& j<0,\end{cases} && k=0,\ldots,N-1.
 \end{aligned}}
 \end{equation}
 
 \section*{4. Candidate Cost}
 With $J_v^{\mathrm{opt},j}$ denoting the optimal QP objective value,
 \begin{equation}
-\boxed{J_v^j=J_v^{\mathrm{opt},j}+w_l\lvert p_y^{\mathrm{des},v}-p_y^{\mathrm{cen},v}\rvert,\qquad j\in\{A,C,D\}.}
+\boxed{J_v^j=J_v^{\mathrm{opt},j}+w_l\lvert p_y^{\mathrm{des},v}-p_y^{\mathrm{cen},v}\rvert,\qquad j=-3,\ldots,3.}
 \end{equation}
-The constant-speed candidate ($C$) can be generated directly with $a_{x,k}=0$. Only individually feasible candidates are retained; target speeds must be reachable by $k_{\mathrm{target}}$.
+The constant-speed candidate ($j=0$) can be generated directly with $a_{x,k}=0$.
+Before solving, discard candidates unless $0\le v_x^{\mathrm{tar},j}\le v_x^{\max}$ and $|j\Delta v|\le a_x^{\max}k_{\mathrm{target}}h$. Only individually feasible candidates are retained.
 Here, $w_l$ is the weight of the lane-preference cost.
 \end{document}

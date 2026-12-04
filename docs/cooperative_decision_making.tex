@@ -21,12 +21,13 @@ Each vehicle $v\in\{E,O\}$ independently plans its trajectories and verifies the
 \emph{individual feasibility} before V2V information sharing. The available modes are
 \[
 \begin{array}{lll}
-\text{FCP (Free-Cruise Planning):} & \Iset_v=\{A,C,D\},
-& \text{accelerate / constant / decelerate},\\
-\text{OAP (Obstacle-Aware Planning):} & \Iset_v=\{L,R,K\},
+\text{FCP (Free-Cruise Planning):} & \Iset_v\subseteq\{-3,\ldots,3\},
+& \text{speed increments }i\Delta v,\\
+\text{OAP (Obstacle-Aware Planning):} & \Iset_v\subseteq\{L,R,K\},
 & \text{left change / right change / keep}.
 \end{array}
 \]
+For FCP, $\Delta v=3\,\mathrm{m/s}$; each index set contains only individually feasible candidates.
 The shared input from each vehicle is its set of \textbf{feasible candidate trajectories and costs}:
 \[
 \mathcal T_v=\{T_v^i:i\in\Iset_v\},\qquad
@@ -53,7 +54,8 @@ T_{\mathrm{horizon}}=Nh=5\,\mathrm{s}.
 \]
 
 \section*{2. Pairwise Collision Feasibility}
-For each $(i,j)\in\Iset_E\times\Iset_O$ ($3\times3=9$ combinations),
+For each $(i,j)\in\Iset_E\times\Iset_O$ (at most $49$ combinations for FCP--FCP
+and $21$ for FCP--OAP),
 use axis-aligned rectangles with fixed safety margins $m_x,m_y\ge0$:
 \[
 d_x=\frac{L_E+L_O}{2}+m_x,\qquad
@@ -108,7 +110,7 @@ The OAP vehicle has priority over the FCP vehicle.
 The preference orders are
 \[
 \mathrm{OAP}: K \succ R \succ L,\qquad
-\mathrm{FCP}: D \succ C \succ A.
+\mathrm{FCP}: -1\succ-2\succ-3\succ0\succ1\succ2\succ3.
 \]
 The OAP candidate is compared first, followed by
 the FCP candidate.
@@ -118,9 +120,10 @@ The preference orders depend on the longitudinal
 positions of the vehicles, The Front vehicle's candidate is compared first, followed by the Rear vehicle's candidate:
 \[
 \begin{aligned}
-\mathrm{Front}\ (p_x\text{ larger}):&\quad C \succ A \succ D,\\
-\mathrm{Rear}\ (p_x\text{ smaller}):&\quad C \succ D \succ A.
+\mathrm{Front}\ (p_x\text{ larger}):&\quad 0\succ1\succ2\succ3\succ-1\succ-2\succ-3,\\
+\mathrm{Rear}\ (p_x\text{ smaller}):&\quad 0\succ-1\succ-2\succ-3\succ1\succ2\succ3.
 \end{aligned}
 \]
+Within each FCP acceleration or deceleration group, smaller $|i|$ has higher priority.
 Here, $\succ$ denotes higher priority.
 \end{document}

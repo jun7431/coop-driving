@@ -39,14 +39,15 @@ D_obs_range = 2.0        # PROVISIONAL: uniform offset on D_obs; S = sampled p_x
 [communication]          # simulation.tex Sec. 1 (T_on, T_off)
 on_time = 4.0            # from t = 0: delay-free V2V of docs/ for on_time, then no V2V for off_time,
 off_time = 0.0           # repeated to the end of the run; integer multiples of planner.h.
-                         # Without V2V nothing is exchanged; each vehicle sees the other as a
-                         # non-communicating vehicle and selects its own lowest-cost feasible
-                         # candidate (Fallback and the deadline rule apply per vehicle).
+                         # Without V2V nothing is exchanged; each vehicle continues its valid
+                         # local joint record, otherwise sees the other as a non-communicating
+                         # vehicle and selects its own lowest-cost feasible candidate
+                         # (non_communicating_decision_making.tex).
                          # Team patterns (on_time, off_time): (4, 0) always V2V, (3, 1), (2, 2),
                          # (1, 3), (0, 4) never V2V
 
 [planner]                # fcp.tex, ocp_lane_change.tex, ocp_lane_keeping.tex
-N = 50
+N = 100                  # simulation.tex Sec. 1: horizon N h = 10 s
 h = 0.1                  # also the replanning period T_plan
 v_x_max = 40.0           # FCP hard speed bound
 v_x_steady = 30.0        # OAP cruising speed, LK speed bound
@@ -66,6 +67,8 @@ d_2 = 2.75              # simulation.tex: (W_E + W_S)/2 + m_y
 d_x_margin = 30.0        # PROVISIONAL (simulation.tex Sec. 3, team 2026-12-04)
 d_safe = 15.0            # PROVISIONAL
 window_tol = 1e-5        # team 2026-12-03 (decisions_log): LC window test |dx| <= d_safe + window_tol; AI-provisional
+delta_lane = 0.8         # simulation.tex Sec. 3: obstacle lane assignment, (W_lane - W_E)/2 (scenario.tex Sec. 3)
+T_y_min = 1.0            # simulation.tex Sec. 3: lateral settling-time search; T_y^max = N h, dT_y = h (derived)
 delta_p_x = 0.5          # simulation.tex Sec. 3: initial-state tolerances (initial tuning values)
 delta_v_x = 0.5
 delta_p_y = 0.2

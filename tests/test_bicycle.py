@@ -133,7 +133,7 @@ def test_planner_initial_values_are_the_measured_centre_velocity(config, monkeyp
     planners = Planners(config)
     seen = {}
 
-    def spy(p_x0, v_x0, p_cen, p_des):
+    def spy(p_x0, v_x0, p_cen, p_des, lateral):
         seen["v_x0"] = v_x0
         return []
     monkeypatch.setattr(planners.fcp, "plan", spy)

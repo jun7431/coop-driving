@@ -5,9 +5,16 @@ import pytest
 from coop.config import load_config
 from coop.planners.common import Obstacle, integrate
 from coop.planners.lane_keeping import LaneKeepingPlanner
+from coop.planners.lateral import lateral_profile
 
 TOL = 1e-6
 W = 3.6
+
+
+def at_centre(config, p_y):
+    """lateral_profile.tex: starting at the lane centre at rest, the profile holds the centre."""
+    return lateral_profile(p_y, 0.0, p_y, config.scene.W_E, config.scene, config.planner,
+                           config.solver.constraint_tol)
 
 
 @pytest.fixture(scope="module")
@@ -47,7 +54,7 @@ def check_constraints(config, c, obstacle, v_x0):
 def test_default_scene_first_decision(config, planner):
     """scenario.tex Sec. 3: at t=0 the terminal braking condition holds with a_x_soft."""
     S = Obstacle(400.0, 0.0, 0.0, 5.0)
-    c = planner.plan(0.0, 30.0, 0.0, W, S)
+    c = planner.plan(0.0, 30.0, 0.0, W, S, at_centre(config, 0.0))
     assert c.feasible and c.cost_terms["j"] == 0
     assert c.cost_terms["a_brake"] == config.planner.a_x_soft
     check_constraints(config, c, S, 30.0)
@@ -56,7 +63,7 @@ def test_default_scene_first_decision(config, planner):
 @pytest.mark.parametrize("distance, v_obs", [(200.0, 0.0), (120.0, 0.0), (60.0, 20.0), (40.0, 28.0)])
 def test_feasible_candidates_satisfy_all_constraints(config, planner, distance, v_obs):
     S = Obstacle(distance, 0.0, v_obs, 5.0)
-    c = planner.plan(0.0, 30.0, 0.0, W, S)
+    c = planner.plan(0.0, 30.0, 0.0, W, S, at_centre(config, 0.0))
     assert c.feasible
     check_constraints(config, c, S, 30.0)
 
@@ -73,7 +80,7 @@ def test_brake_parameter_is_the_smallest_feasible_level(short, distance):
     """Sec. 3: increase j until feasible; lower levels must have been infeasible."""
     config, planner = short
     S = Obstacle(distance, 0.0, 0.0, 5.0)
-    c = planner.plan(0.0, 30.0, 0.0, W, S)
+    c = planner.plan(0.0, 30.0, 0.0, W, S, at_centre(config, 0.0))
     assert c.feasible and c.cost_terms["j"] > 0
     check_constraints(config, c, S, 30.0)
     for level in planner.brake_levels():
@@ -84,25 +91,27 @@ def test_brake_parameter_is_the_smallest_feasible_level(short, distance):
 
 def test_infeasible_at_max_braking_is_discarded(config, planner, short):
     # Stopping from 30 m/s at a_x_max needs 75 m plus d_safe = 90 m > 80 m.
-    c = planner.plan(0.0, 30.0, 0.0, W, Obstacle(80.0, 0.0, 0.0, 5.0))
+    c = planner.plan(0.0, 30.0, 0.0, W, Obstacle(80.0, 0.0, 0.0, 5.0), at_centre(config, 0.0))
     assert not c.feasible
     assert [level for level, _ in c.cost_terms["tried"]] == planner.brake_levels()
     # Already inside d_safe at k = 0.
-    assert not planner.plan(0.0, 30.0, 0.0, W, Obstacle(10.0, 0.0, 30.0, 5.0)).feasible
-    _, planner_short = short
-    assert not planner_short.plan(0.0, 30.0, 0.0, W, Obstacle(80.0, 0.0, 0.0, 5.0)).feasible
+    assert not planner.plan(0.0, 30.0, 0.0, W, Obstacle(10.0, 0.0, 30.0, 5.0),
+                            at_centre(config, 0.0)).feasible
+    short_config, planner_short = short
+    assert not planner_short.plan(0.0, 30.0, 0.0, W, Obstacle(80.0, 0.0, 0.0, 5.0),
+                                  at_centre(short_config, 0.0)).feasible
 
 
 def test_initial_speed_is_projected(config, planner):
     S = Obstacle(400.0, 0.0, 0.0, 5.0)
-    c = planner.plan(0.0, 30.4, 0.0, W, S)
+    c = planner.plan(0.0, 30.4, 0.0, W, S, at_centre(config, 0.0))
     assert c.feasible and c.trajectory.v_x[0] == config.planner.v_x_steady
-    assert planner.plan(0.0, 25.0, 0.0, W, S).trajectory.v_x[0] == 25.0
+    assert planner.plan(0.0, 25.0, 0.0, W, S, at_centre(config, 0.0)).trajectory.v_x[0] == 25.0
 
 
 def test_cost_is_objective_plus_lane_term(config, planner):
     w = config.cost
-    c = planner.plan(0.0, 30.0, 0.0, W, Obstacle(150.0, 0.0, 0.0, 5.0))
+    c = planner.plan(0.0, 30.0, 0.0, W, Obstacle(150.0, 0.0, 0.0, 5.0), at_centre(config, 0.0))
     T = c.trajectory
     s = np.maximum(np.abs(T.a_x) - config.planner.a_x_soft, 0.0)
     j_opt = (-w.w_p * ((T.p_x[-1] - T.p_x[0]) + w.T_term * T.v_x[-1])
@@ -112,7 +121,7 @@ def test_cost_is_objective_plus_lane_term(config, planner):
     assert c.cost_terms["C_lane"] == W
 
 
-def test_negative_initial_speed_is_clipped_to_zero(planner):
+def test_negative_initial_speed_is_clipped_to_zero(config, planner):
     """ocp_lane_keeping.tex Sec. 2: v_x,0 = max(0, min(v~_x,0, v_x_steady))."""
-    c = planner.plan(0.0, -0.5, 0.0, W, Obstacle(400.0, 0.0, 0.0, 5.0))
+    c = planner.plan(0.0, -0.5, 0.0, W, Obstacle(400.0, 0.0, 0.0, 5.0), at_centre(config, 0.0))
     assert c.feasible and c.trajectory.v_x[0] == 0.0

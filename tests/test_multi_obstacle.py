@@ -61,7 +61,7 @@ def lane_change_scene(config, label, lane):
     scene = config.scene
     p_cen, p_tar = lane_centre(scene, lane), lane_centre(scene, lane - SIGMA[label])
     vehicle = VehicleState(0.0, p_cen, 0.0, config.planner.v_x_steady)
-    # Placed for d_x^margin = 30 m (simulation.tex Sec. 3): windows k = 44..50, 0..11 and 4..26.
+    # Placed for d_x^margin = 30 m (simulation.tex Sec. 3): the three windows start at k = 44, 0 and 4.
     centre = [ObstacleState(165.0, p_cen, 0.0)]
     targets = [ObstacleState(-30.0, p_tar, 25.5), ObstacleState(45.0, p_tar, 0.0)]
     return vehicle, centre, targets, p_cen, p_tar
@@ -112,13 +112,13 @@ def test_mode_is_oap_iff_some_obstacle_is_ahead_in_the_current_lane(config, mult
                 obstacles = [ObstacleState(vehicle.p_x + side * 20.0 * (i + 1), lane_centre(scene, lane), 10.0)
                              for i, (lane, side) in enumerate(chosen)]
                 expected = Mode.OAP if (own_lane, +1) in chosen else Mode.FCP
-                assert planning_mode(vehicle, obstacles, scene) is expected
+                assert planning_mode(vehicle, obstacles, scene, config.planner.delta_lane) is expected
     # Through the scene: S1 (lane 3) and S3 (lane 2) leave O in FCP; S2 (lane 1) is ahead of O and behind E.
     world = initial_state(multi.scene)
     S, S1, S2, S3 = world.obstacles
-    assert planning_mode(world.O, (S, S1, S3), multi.scene) is Mode.FCP
-    assert planning_mode(world.O, world.obstacles, multi.scene) is Mode.OAP
-    assert planning_mode(world.E, world.obstacles, multi.scene) is Mode.OAP
+    assert planning_mode(world.O, (S, S1, S3), multi.scene, multi.planner.delta_lane) is Mode.FCP
+    assert planning_mode(world.O, world.obstacles, multi.scene, multi.planner.delta_lane) is Mode.OAP
+    assert planning_mode(world.E, world.obstacles, multi.scene, multi.planner.delta_lane) is Mode.OAP
 
 
 def test_contact_is_checked_against_every_obstacle():

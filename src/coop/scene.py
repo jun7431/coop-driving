@@ -132,15 +132,25 @@ def current_lane(p_y: float, scene: SceneConfig) -> int:
     return 2
 
 
-def is_ahead(vehicle: VehicleState, obstacle: ObstacleState, scene: SceneConfig) -> bool:
-    """Same current lane and larger p_x; no range limit (scenario.tex open item)."""
-    return (current_lane(vehicle.p_y, scene) == current_lane(obstacle.p_y, scene)
+def obstacle_lanes(p_y: float, scene: SceneConfig, delta_lane: float) -> frozenset[int]:
+    """scenario.tex Sec. 3, obstacle lane assignment: the lanes n with
+    |p_y - p_y^lane,n| <= W_lane - delta_lane (boundary included); at most two lanes."""
+    return frozenset(n for n in (1, 2, 3)
+                     if abs(p_y - scene.lane_center(n)) <= scene.W_lane - delta_lane)
+
+
+def is_ahead(vehicle: VehicleState, obstacle: ObstacleState, scene: SceneConfig,
+             delta_lane: float) -> bool:
+    """The vehicle's current lane is among the obstacle's assigned lanes and the obstacle
+    has the larger p_x; no range limit (scenario.tex Sec. 3)."""
+    return (current_lane(vehicle.p_y, scene) in obstacle_lanes(obstacle.p_y, scene, delta_lane)
             and obstacle.p_x > vehicle.p_x)
 
 
-def planning_mode(vehicle: VehicleState, obstacles, scene: SceneConfig) -> Mode:
+def planning_mode(vehicle: VehicleState, obstacles, scene: SceneConfig, delta_lane: float) -> Mode:
     """OAP if a non-communicating vehicle is ahead, otherwise FCP."""
-    return Mode.OAP if any(is_ahead(vehicle, obs, scene) for obs in obstacles) else Mode.FCP
+    return (Mode.OAP if any(is_ahead(vehicle, obs, scene, delta_lane) for obs in obstacles)
+            else Mode.FCP)
 
 
 def boxes_touch(p_a, p_b, dim_a: Dimensions, dim_b: Dimensions,

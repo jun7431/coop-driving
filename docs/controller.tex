@@ -28,8 +28,8 @@
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
 \item The two vehicles $E$ and $O$ each track their own selected trajectory with the same controller.
 \item Coordinates: $+x$ driving direction, $+y$ left, $\psi$ counter-clockwise from $+x$ (so $\delta>0$ turns left). Measured state $(p_x,p_y,\psi,v,v_x,v_y)$: centre position, heading, rear-axle speed, centre velocity (no estimation error). Rear-axle position: $\bm p^r=(p_x^r,p_y^r)=(p_x,p_y)-l_r(\cos\psi,\sin\psi)$.
-\item Trajectory from the planner: start time $t_0$, step $h=0.1\,\mathrm{s}$, and $(p_{x,k},p_{y,k},v_{x,k},a_{x,k})$ at $t_k=t_0+kh$, $k=0,\ldots,N$; $a_{x,k}$ holds on $[t_k,t_{k+1})$. The reference is defined for $t_0\le t\le t_0+Nh$.
-\item The lateral and longitudinal commands are computed separately at every simulation step ($\Delta t=0.01\,\mathrm{s}$).
+\item Trajectory from the planner: start time $t_0$, step $h$, and $(p_{x,k},p_{y,k},v_{x,k},a_{x,k})$ at $t_k=t_0+kh$, $k=0,\ldots,N$; $a_{x,k}$ holds on $[t_k,t_{k+1})$. The reference is defined for $t_0\le t\le t_0+Nh$.
+\item The lateral and longitudinal commands are computed separately at every simulation step $\Delta t$. Use $h,N,\Delta t$ from \texttt{simulation.tex}, Sec.~1.
 \end{itemize}
 
 \begin{center}

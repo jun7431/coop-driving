@@ -43,7 +43,8 @@ CRITICAL = "#d03b3b"                             # Fallback badge: critical stat
 CLOSE_BEHIND, CLOSE_AHEAD = 20.0, 60.0           # [m] close-up window behind / ahead of E
 VIEW_MARGIN, VIEW_STEP = 6.0, 5.0                # [m] whole range: free space beyond the rearmost body and the
                                                  # furthest trajectory end; edges are rounded outwards to VIEW_STEP
-VIEW_BEHIND_MAX, VIEW_AHEAD_MAX = 150.0, 250.0   # [m] largest whole range behind / ahead of E
+VIEW_BEHIND_MAX, VIEW_AHEAD_MAX = 150.0, 450.0   # [m] largest whole range behind / ahead of E; ahead holds
+                                                 # v_max N h = 400 m (simulation.tex) plus 50 m
 CLOSE_RULER_STEP, RULER_STEP = 10.0, 50.0        # [m] tick spacing of the distance ruler: close-up, whole range
 LANE_MARK, LANE_GAP = 3.0, 9.0                   # [m] painted / unpainted length of a lane divider
 ROAD_MARGIN = 1.0                                # [m] shown beyond each road edge
@@ -183,6 +184,18 @@ def _flag(cycle, key, name):
     return cycle.get(f"{key}_vehicles", {}).get(name, bool(cycle.get(key)))
 
 
+def _continued(cycle, name):
+    """Whether vehicle ``name`` continued its stored joint trajectory in this cycle
+    (non_communicating_decision_making.tex Sec. 4)."""
+    return name in cycle.get("continuation", {})
+
+
+def _plan_mode(cycle, name):
+    """FCP/OAP of the trajectory a vehicle drives: planned in this cycle, or the mode at m0 of
+    a continued joint trajectory."""
+    return cycle.get("modes", {}).get(name) or cycle.get("continuation", {}).get(name, {}).get("mode")
+
+
 def _fallback_spans(ax, cycles, h, name=None):
     """Shade from the first Fallback cycle on: of vehicle ``name``, or of either vehicle."""
     starts = [c["t"] for c in cycles if (c["fallback"] if name is None else _flag(c, "fallback", name))]
@@ -274,9 +287,9 @@ def render_decisions(out: Path):
         fig, axes = plt.subplots(2, 1, figsize=(10, 6.4), sharex=True)
         for ax, (i, name) in zip(axes, enumerate(("E", "O"))):
             _fallback_spans(ax, cycles, h, name)
-            # A cycle that kept the previous pair still drives that pair.
+            # A cycle that kept the previous pair or continued the joint trajectory still drives it.
             labels = _driven_labels(cycles, i)
-            modes = [c.get("modes", {}).get(name) for c in cycles]
+            modes = [_plan_mode(c, name) for c in cycles]
             k = 0
             while k < len(cycles):
                 end = k
@@ -375,17 +388,22 @@ def _applied_pair(cycle):
 
 def _driven_labels(cycles, j):
     """Label of the candidate that vehicle j (0: E, 1: O) drives in each cycle: the one selected
-    in that cycle, the previous one where the previous pair was kept, None in Fallback."""
+    in that cycle, the previous one where the previous pair was kept or the joint trajectory
+    continued, None in Fallback."""
     labels, previous = [], None
     for cycle in cycles:
-        previous = previous if _flag(cycle, "kept_previous", ("E", "O")[j]) else _applied_pair(cycle)[j]
+        name = ("E", "O")[j]
+        if _continued(cycle, name):
+            previous = cycle["continuation"][name]["pair"][j]
+        elif not _flag(cycle, "kept_previous", name):
+            previous = _applied_pair(cycle)[j]
         labels.append(previous)
     return labels
 
 
 def _mode(cycle, name):
     """Planning mode of a vehicle in a cycle: FCP or OAP, or Fallback once the pair is in it."""
-    return FALLBACK if _flag(cycle, "fallback", name) else cycle.get("modes", {}).get(name, "")
+    return FALLBACK if _flag(cycle, "fallback", name) else (_plan_mode(cycle, name) or "")
 
 
 def _badge(mode, name, pad):
@@ -649,10 +667,11 @@ def _animate(out: Path, name: str, draw, legend, fps: int, cost_row: bool = Fals
     handles = [Line2D([], [], **style) for _, style in legend]
     behind, ahead = _view(steps, scene, stride, len(cycles))
     driven = [_driven_labels(cycles, j) for j in range(len(names))]
-    # A kept trajectory started `age` planning periods before the frame.
+    # A kept or continued trajectory started `age` planning periods before the frame.
     ages, age = [], 0
     for cycle in cycles:
-        age = age + 1 if cycle.get("kept_previous") else 0
+        continued = [c["k"] for c in cycle.get("continuation", {}).values()]
+        age = continued[0] if continued else age + 1 if cycle.get("kept_previous") else 0
         ages.append(age)
     frames = []
     with _style(ANIM_TEXT, ANIM_SMALL):
@@ -745,7 +764,8 @@ def render_candidates_gif(out: Path, fps: int = 10):
     if np.any(_obstacle_states(steps)[..., 2] != 0.0):      # a stopped obstacle has no path to draw
         legend.append(("S predicted", prediction))
     dotted = [label for key, label in (("fallback", "Fallback reference"),
-                                       ("kept_previous", "kept previous trajectory"))
+                                       ("kept_previous", "kept previous trajectory"),
+                                       ("continuation", "continued joint trajectory"))
               if any(c.get(key) for c in cycles)]
     if dotted:
         legend.append((" / ".join(dotted), {"color": MUTED, **reference}))

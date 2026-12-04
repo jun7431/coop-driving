@@ -62,7 +62,7 @@ def test_planners_use_the_selected_state_and_the_measured_lane():
     planners = Planners(config)
     seen = {}
 
-    def spy(p_x0, v_x0, p_cen, p_des):
+    def spy(p_x0, v_x0, p_cen, p_des, lateral):
         seen.update(p_x0=p_x0, v_x0=v_x0, p_cen=p_cen)
         return []
     planners.fcp.plan = spy
@@ -73,31 +73,3 @@ def test_planners_use_the_selected_state_and_the_measured_lane():
     assert mode.value == "FCP"
     assert seen == {"p_x0": 0.3, "v_x0": 29.8, "p_cen": config.scene.lane_center(2)}
 
-
-@pytest.mark.parametrize("pattern", [("4.0", "0.0"), ("0.0", "4.0")], ids=["with_v2v", "without_v2v"])
-def test_each_vehicle_selects_from_its_own_previous_trajectory(pattern):
-    """simulation.tex step 3, with and without communication (team 2026-12-03): components
-    taken from the previous plan equal the vehicle's own trajectory tracked over the last
-    period, read at k = 1."""
-    import warnings
-
-    from coop.simulation import VEHICLES, run_simulation
-    on, off = pattern
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", UserWarning)
-        result = run_simulation(load_config([f"communication.on_time={on}",
-                                             f"communication.off_time={off}", "scene.T_sim=2.0"]))
-    used_previous = False
-    for m, cycle in enumerate(result.cycles):
-        assert set(cycle["initial_state"]) == set(VEHICLES)
-        for i, name in enumerate(VEHICLES):
-            start = cycle["initial_state"][name]
-            if m == 0:
-                assert set(start["source"].values()) == {"measured"}
-                continue
-            p_x1, p_y1 = result.planned[m - 1][i][1]
-            for q, planned in (("p_x", p_x1), ("p_y", p_y1)):
-                if start["source"][q] == "previous":
-                    used_previous = True
-                    assert start["value"][q] == pytest.approx(planned, abs=1e-9)
-    assert used_previous

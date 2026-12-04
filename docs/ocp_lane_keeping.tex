@@ -29,9 +29,9 @@
 \section*{1. Problem Setting and Assumptions}
 \begin{itemize}[leftmargin=1.5em,topsep=1pt,itemsep=1pt]
 \item Longitudinal state $\bm x_k=[p_{x,k},v_{x,k}]^{\mathsf T}$, control $a_{x,k}$, and per-step slack $s_k$ are used.
-\item Set $h=0.1\,\mathrm{s}$ and $N=50$. The initial state is fixed before the QCQP.
-\item The leading obstacle maintains constant velocity: $a_x^{\mathrm{obs}}=0$, $\vxobs\ge 0$, with known initial position and speed.
-\item The lateral reference is fixed at $p_{y,k}=p_y^{\mathrm{cen}}$ and tracked by a lower-level controller.
+\item Use $h,N$ from \texttt{simulation.tex}, Sec.~1. The initial state is fixed before the QCQP.
+\item Use only the nearest non-communicating vehicle ahead in the current lane (minimum positive measured longitudinal centre gap; \texttt{scenario.tex}, Sec.~3), selected once per planning cycle. It maintains constant velocity: $a_x^{\mathrm{obs}}=0$, $\vxobs\ge 0$, with known initial position and speed.
+\item The lateral reference converges to the current lane centre $p_y^{\mathrm{cen}}$.
 \end{itemize}
 
 \textbf{Obstacle prediction (given):}
@@ -49,28 +49,18 @@ $\vxst,\ T_{\mathrm{term}}$ & Steady-speed upper bound; terminal-speed reward ti
 $\dsafe,\ p_y^{\mathrm{cen}},\ p_y^{\mathrm{des}}$ & Minimum longitudinal gap (vehicle lengths and margin included); current/preferred lane centers \\
 $a_x^{\max},\ a_x^{\mathrm{soft}}$ & Hard acceleration/braking magnitude limit; soft comfort limit \\
 $\Delta a_x$ & Positive update step parameter for terminal safety \\
-$\delta_{p_x},\ \delta_{v_x},\ \delta_{p_y},\ \delta_{v_y}$ & Positive initial-state error tolerances \\
 $w_p,\ r_a,\ r_s>0;\ w_l\ge0$ & Progress reward, acceleration penalty, slack penalty, lane preference weights \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
 \section*{2. Initial State Selection (Preprocessing)}
-At planning iteration $n$, let $\hat q^{(n)}$ be the current measured value and $q_1^{*,(n-1)}$ the $k=1$ value of the previously selected trajectory.
-For each $q\in\{p_x,v_x,p_y,v_y\}$, set
-\begin{equation}
-\tilde q_0^{(n)}=
-\begin{cases}
-q_1^{*,(n-1)}, & \text{if a valid previous plan exists and }
-|\hat q^{(n)}-q_1^{*,(n-1)}|\le\delta_q,\\
-\hat q^{(n)}, & \text{otherwise}.
-\end{cases}
-\end{equation}
-Omit the iteration index below and fix the QCQP initial state as
+Use the common preprocessed state $\tilde q_0$ (\texttt{simulation.tex}, Sec.~1).
+Fix the QCQP initial state as
 \begin{equation}
  p_{x,0}=\tilde p_{x,0},\qquad v_{x,0}=\max(0,\min(\tilde v_{x,0},\vxst)).
 \end{equation}
-The lateral reference remains $p_{y,k}=p_y^{\mathrm{cen}}$; the selected lateral state is not used in the QCQP.
+Generate the lateral profile from $(\tilde p_{y,0},\tilde v_{y,0})$ to $p_y^{\mathrm{cen}}$ (\texttt{lateral\_profile.tex}). If infeasible, discard the LK candidate; otherwise combine it with the feasible longitudinal solution.
 
 \section*{3. Convex QCQP Formulation}
 \textbf{Decision variables:} $\bm a_x=[a_{x,0},\ldots,a_{x,N-1}]^{\mathsf T}$,

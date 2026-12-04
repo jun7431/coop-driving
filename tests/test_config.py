@@ -14,11 +14,14 @@ def test_defaults_match_docs():
     assert (scene.W_lane, scene.L_E, scene.W_E, scene.T_sim) == (3.6, 5, 2, 12)
     assert [scene.lane_center(n) for n in (1, 2, 3)] == [3.6, 0.0, -3.6]
     # simulation.tex Sec. 1 and 3
-    assert (scene.dt_sim, planner.h, planner.N) == (0.01, 0.1, 50)
+    assert (scene.dt_sim, planner.h, planner.N) == (0.01, 0.1, 100)
     assert scene.v_max == planner.v_x_max == 40
     assert (planner.a_x_max, planner.a_x_soft, planner.k_target) == (6, 2, 30)
     assert (planner.d_2, selection.m_y, selection.m_x, planner.d_safe) == (2.75, 0.75, 30, 15)
     assert planner.d_x_margin == 30
+    assert planner.delta_lane == 0.8
+    # T_y^max = N h and dT_y = h are derived, not config keys
+    assert (planner.T_y_min, planner.T_y_max, planner.delta_T_y) == (1, 10, 0.1)
     # fcp.tex Sec. 1: j = -3..3, delta_v = 3 m/s
     assert (planner.fcp_j_max, planner.delta_v) == (3, 3)
     # controller.tex Sec. 1
@@ -34,7 +37,7 @@ def test_defaults_match_docs():
     "scene.v0_E=\"30\"",        # wrong type
     "scene.lane_E=4",           # outside lanes 1..3
     "scene.v0_E=50",            # above v_max
-    "planner.k_target=50",      # k_target must be < N
+    "planner.k_target=100",     # k_target must be < N
     "planner.k_target=1.5",     # integer required
     "planner.a_x_soft=7",       # soft above hard bound
     "planner.h=0.105",          # not a multiple of dt_sim
@@ -52,6 +55,13 @@ def test_defaults_match_docs():
     "planner.delta_v=0",
     "planner.fcp_j_max=0",
     "planner.fcp_j_max=1.5",        # integer required
+    "planner.delta_lane=0",
+    "planner.delta_lane=1.9",       # above W_lane / 2: the nearest lane would not be assigned
+    "planner.T_y_min=0",
+    "planner.delta_T_y=0.1",        # derived (= h): not a config key
+    "planner.T_y_max=10.0",         # derived (= N h): not a config key
+    "planner.T_y_min=10.1",         # above N h = 10 s: no settling time to search
+    "scene.T_sim=12.05",            # simulation.tex Sec. 1: T_sim / h must be an integer
 ])
 def test_invalid_values_are_rejected(override):
     with pytest.raises(ValueError):

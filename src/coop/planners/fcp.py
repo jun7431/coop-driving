@@ -12,6 +12,7 @@ import numpy as np
 
 from ..config import Config
 from .common import Candidate, Trajectory, accept, integrate, solve
+from .lateral import LateralProfile
 
 _LABEL = re.compile(r"0|[+-][1-9][0-9]*")
 
@@ -106,12 +107,19 @@ class FcpPlanner:
         ]
         return float(max(0.0, max(np.max(part) for part in parts)))
 
-    def plan(self, p_x0: float, v_x0: float, p_y_cen: float, p_y_des: float) -> list[Candidate]:
+    def plan(self, p_x0: float, v_x0: float, p_y_cen: float, p_y_des: float,
+             lateral: LateralProfile | None) -> list[Candidate]:
+        """``lateral`` is the common lateral profile (lateral_profile.tex); None if infeasible,
+        which discards all candidates (Sec. 2)."""
+        if lateral is None:
+            return [Candidate(label, False, status="discarded", reason="lateral profile infeasible")
+                    for label in self.labels]
         # Sec. 2: the selected initial speed is clipped to [0, v_x_max] for all candidates.
         v_x0 = max(0.0, min(v_x0, self.planner.v_x_max))
-        return [self.plan_one(label, p_x0, v_x0, p_y_cen, p_y_des) for label in self.labels]
+        return [self.plan_one(label, p_x0, v_x0, p_y_cen, p_y_des, lateral) for label in self.labels]
 
-    def plan_one(self, label: str, p_x0: float, v_x0: float, p_y_cen: float, p_y_des: float) -> Candidate:
+    def plan_one(self, label: str, p_x0: float, v_x0: float, p_y_cen: float, p_y_des: float,
+                 lateral: LateralProfile) -> Candidate:
         P = self.planner
         reason = self.pre_solve_reason(label, v_x0)
         if reason:
@@ -134,7 +142,8 @@ class FcpPlanner:
             return Candidate(label, False, status=status, reason=reason)
         j_opt = self.objective(p_x, v_x, a, s)
         lane = self.cost.w_l * abs(p_y_des - p_y_cen)
-        zeros = np.zeros(P.N + 1)
-        trajectory = Trajectory(P.h, p_x, np.full(P.N + 1, p_y_cen), v_x, a, zeros, np.zeros(P.N))
+        # Sec. 4: each feasible longitudinal solution is combined with the common lateral profile.
+        trajectory = Trajectory(P.h, p_x, lateral.p_y.copy(), v_x, a, lateral.v_y.copy(),
+                                lateral.a_y.copy())
         return Candidate(label, True, trajectory, j_opt + lane,
-                         {"J_opt": j_opt, "lane": lane, "v_tar": v_tar}, status)
+                         {"J_opt": j_opt, "lane": lane, "v_tar": v_tar, "T_y": lateral.T_y}, status)

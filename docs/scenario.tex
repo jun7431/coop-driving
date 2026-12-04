@@ -27,7 +27,7 @@
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
 \item Straight three-lane road; lane~1 is the leftmost. Coordinates as in the other documents: $+x$ along travel, $+y$ to the left, origin at the initial centre of $E$.
 \item Lane centres $\pyl{n}=(2-n)\,W_{\mathrm{lane}}$, $n\in\{1,2,3\}$, i.e.\ $+W_{\mathrm{lane}}$, $0$, $-W_{\mathrm{lane}}$.
-\item $E$ and $O$ communicate (V2V) in the planning cycles with communication (\texttt{simulation.tex}, Sec.~1). In a cycle without communication, each of them is a non-communicating vehicle for the other. $S$ is a non-communicating vehicle in lane~2 at constant velocity, $a_x^{\mathrm{obs}}=0$, $v_x^{\mathrm{obs}}\ge0$; a stopped (accident) vehicle is the case $v_x^{\mathrm{obs}}=0$. There is no other traffic.
+\item $E$ and $O$ communicate (V2V) in the planning cycles with communication (\texttt{simulation.tex}, Sec.~1). During independent planning, each is treated as a non-communicating vehicle by the other. $S$ is a non-communicating vehicle in lane~2 at constant velocity, $a_x^{\mathrm{obs}}=0$, $v_x^{\mathrm{obs}}\ge0$; a stopped (accident) vehicle is the case $v_x^{\mathrm{obs}}=0$. There is no other traffic.
 \item $E$ must turn left at $p_x=D_{\mathrm{turn}}$, so it prefers lane~1: $p_y^{\mathrm{des},E}=\pyl{1}$. $O$ prefers its own lane: $p_y^{\mathrm{des},O}=\pyl{1}$.
 \end{itemize}
 
@@ -108,7 +108,7 @@ $W_{\mathrm{lane}}$ & $3.6\,\mathrm{m}$ & Lane width & Survey \\
 $L_E,\ L_O,\ L_S$ & $5\,\mathrm{m}$ & Vehicle lengths & Survey \\
 $W_E,\ W_O,\ W_S$ & $2\,\mathrm{m}$ & Vehicle widths & Survey \\ 
 $v_x^{\max}$ & $40\,\mathrm{m/s}$ & FCP hard speed bound, both vehicles (\texttt{fcp.tex}) & Not a legal limit; limits feasible FCP targets \\ 
-$v_x^{\mathrm{steady}}$ & $30\,\mathrm{m/s}$ & OAP cruising speed and lane-keeping speed bound; only $E$ plans in OAP here & Legal limit \\
+$v_x^{\mathrm{steady}}$ & $30\,\mathrm{m/s}$ & OAP cruising speed and lane-keeping speed bound & Legal limit \\
 $T_{\mathrm{sim}}$ & $12\,\mathrm{s}$ & Length of one run & Long enough to see the whole maneuver; set in config \\ 
 \bottomrule
 \end{tabularx}
@@ -117,8 +117,13 @@ $T_{\mathrm{sim}}$ & $12\,\mathrm{s}$ & Length of one run & Long enough to see t
 \section*{3. Definitions}
 \begin{itemize}[leftmargin=1.4em,topsep=1pt,itemsep=1pt]
 \item \textbf{Current lane.} The lane whose centre is nearest to the vehicle's $p_y$; $p_y^{\mathrm{cen}}$ is that centre. $E$ becomes a lane-1 vehicle once $p_y^E>W_{\mathrm{lane}}/2$.
-\item \textbf{Ahead.} A non-communicating vehicle is ahead only if it is in the same current lane with a larger $p_x$. A vehicle plans in OAP if some non-communicating vehicle is ahead, otherwise in FCP. In a cycle with communication, $E$ and $O$ do not count as non-communicating vehicles for each other: $O$ learns of $E$'s lane change from the shared trajectories by V2V, not by perception. In a cycle without communication, the other of $E$ and $O$ counts as a non-communicating vehicle in this rule.
-\item \textbf{FCP candidates.} As in \texttt{fcp.tex} and \texttt{simulation.tex}, consider $j=-3,\ldots,3$ with $v_x^{\mathrm{tar},j}=v_{x,0}+j\Delta v$, $\Delta v=3\,\mathrm{m/s}$. Retain only candidates passing the FCP feasibility checks; do not clip target speeds. At the default $v_{x,0}^O=35\,\mathrm{m/s}$, $j=2,3$ exceed $v_x^{\max}$ (targets $41$ and $44\,\mathrm{m/s}$), leaving five candidates as in Fig.~\ref{fig:scene}. The candidate set is recomputed at each planning cycle.
+\item \textbf{Obstacle lane assignment.} At each planning cycle, assign a non-communicating vehicle $j$ to the lane set
+\[
+\mathcal L_j=\{n\in\{1,2,3\}:|\hat p_y^{(j)}-\pyl{n}|\le W_{\mathrm{lane}}-\delta_{\mathrm{lane}}\}.
+\]
+Here $\delta_{\mathrm{lane}}$ is set in \texttt{simulation.tex}, Sec.~3. This assigns at most two lanes, including boundary contact; keep the assignment fixed over the horizon. The planning vehicle's current lane remains a single lane.
+\item \textbf{Ahead.} A non-communicating vehicle $j$ is ahead of vehicle $v$ if the current lane of $v$ belongs to $\mathcal L_j$ and $\hat p_x^{(j)}>\hat p_x^{(v)}$. When planning is required, use OAP if any non-communicating vehicle is ahead, otherwise FCP. During cooperative planning only $S$ is non-communicating; during independent planning the other of $E$ and $O$ also counts. No mode or candidate selection is needed during joint trajectory continuation.
+\item \textbf{FCP candidates.} Use \texttt{fcp.tex}. At the default $v_{x,0}^O=35\,\mathrm{m/s}$, $j=2,3$ exceed $v_x^{\max}$ (targets $41$ and $44\,\mathrm{m/s}$), leaving five candidates as in Fig.~\ref{fig:scene}.
 \end{itemize}
 
 \section*{4. Scene Grid}

@@ -25,6 +25,7 @@ from coop.scene import (
     current_lane,
     dimensions,
     initial_state,
+    obstacle_lanes,
     obstacle_names,
     planning_mode,
 )
@@ -137,9 +138,11 @@ def oap_cases(run: Run):
 @pytest.mark.parametrize("scenario", sorted(SCENARIOS))
 def test_catalogue_starts_with_at_most_one_vehicle_in_oap(scenario):
     """scenario.tex Sec. 3 (mode), cooperative_decision_making.tex Sec. 1: OAP-OAP is not supported."""
-    scene = load_config(SCENARIOS[scenario]).scene
+    config = load_config(SCENARIOS[scenario])
+    scene = config.scene
     world = initial_state(scene)
-    modes = [planning_mode(getattr(world, name), world.obstacles, scene).value for name in VEHICLES]
+    modes = [planning_mode(getattr(world, name), world.obstacles, scene, config.planner.delta_lane).value
+             for name in VEHICLES]
     assert modes.count("OAP") <= 1
 
 
@@ -179,8 +182,9 @@ def test_modes_follow_the_ahead_rule_every_cycle(run):
         for name in VEHICLES:
             p_x, p_y = run.arrays[name][step, :2]
             lane = current_lane(p_y, scene)
-            # Ahead: same current lane and a larger p_x.
-            ahead = any(current_lane(o_y, scene) == lane and o_x > p_x for o_x, o_y, _ in obstacles)
+            # Ahead: the current lane is an assigned lane of the obstacle and its p_x is larger.
+            ahead = any(lane in obstacle_lanes(o_y, scene, run.config.planner.delta_lane) and o_x > p_x
+                        for o_x, o_y, _ in obstacles)
             assert cycle["modes"][name] == ("OAP" if ahead else "FCP"), (run.scenario, cycle["t"], name)
 
 
@@ -276,7 +280,8 @@ def test_keep_candidate_keeps_d_safe_to_the_nearest_lead(run):
         if keep is None or not keep["feasible"]:
             continue
         lane = current_lane(state[1], scene)
-        ahead = [o for o in run.obstacles(step) if current_lane(o[1], scene) == lane and o[0] > state[0]]
+        ahead = [o for o in run.obstacles(step)
+                 if lane in obstacle_lanes(o[1], scene, P.delta_lane) and o[0] > state[0]]
         lead = min(ahead, key=lambda o: o[0] - state[0])
         p_x = run.path(cycle, name, "K")[:, 0]
         gap = prediction(lead[0], lead[2], run.config) - p_x
@@ -302,20 +307,20 @@ def test_lane_change_candidates_keep_d_2_in_every_window(run):
             target_lane = lane - sigma
             p_x, p_y = run.path(cycle, name, c["label"]).T
             for o_x, o_y, o_v in run.obstacles(step):
-                obstacle_lane = current_lane(o_y, scene)
-                if obstacle_lane not in (lane, target_lane):
-                    continue                                   # other lanes are not considered (Sec. 1)
-                # Sec. 3: K_j spans the first to the last k with |p_x,k^ego - p_x,k^(j)| <= d_x,j^safe.
-                raw = np.flatnonzero(np.abs(p_x - prediction(o_x, o_v, run.config)) <= d_x_safe)
-                if raw.size == 0:
-                    continue
-                window = slice(int(raw[0]), int(raw[-1]) + 1)
-                # Sec. 1: p_y^(j) is the centre of the obstacle's class lane, p_y^cen or p_y^target.
-                p_y_j = scene.lane_center(obstacle_lane)
-                side = 1 if obstacle_lane == lane else -1
-                separation = side * sigma * (p_y[window] - p_y_j)
-                # The planner accepts a solution whose re-checked constraints hold within
-                # solver.constraint_tol (team Q1); the same paths are checked here, so no further slack.
-                assert np.all(P.d_2 - separation <= run.config.solver.constraint_tol), (
-                    run.scenario, cycle["t"], name, c["label"], (o_x, o_y, o_v),
-                    (window.start, window.stop - 1), float(separation.min()))
+                # Sec. 1: one virtual obstacle per assigned lane that is the current or target lane;
+                # other lanes are not considered (scenario.tex Sec. 3, obstacle lane assignment).
+                for obstacle_lane in obstacle_lanes(o_y, scene, P.delta_lane) & {lane, target_lane}:
+                    # Sec. 3: K_j spans the first to the last k with |p_x,k^ego - p_x,k^(j)| <= d_x,j^safe.
+                    raw = np.flatnonzero(np.abs(p_x - prediction(o_x, o_v, run.config)) <= d_x_safe)
+                    if raw.size == 0:
+                        continue
+                    window = slice(int(raw[0]), int(raw[-1]) + 1)
+                    # Sec. 1: p_y^(j) is the centre of the obstacle's class lane, p_y^cen or p_y^target.
+                    p_y_j = scene.lane_center(obstacle_lane)
+                    side = 1 if obstacle_lane == lane else -1
+                    separation = side * sigma * (p_y[window] - p_y_j)
+                    # The planner accepts a solution whose re-checked constraints hold within
+                    # solver.constraint_tol (team Q1); the same paths are checked here, so no further slack.
+                    assert np.all(P.d_2 - separation <= run.config.solver.constraint_tol), (
+                        run.scenario, cycle["t"], name, c["label"], (o_x, o_y, o_v),
+                        (window.start, window.stop - 1), float(separation.min()))

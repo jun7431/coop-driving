@@ -24,6 +24,7 @@ from coop.cooperation import fallback_trajectory
 from coop.planners.common import Obstacle, Trajectory
 from coop.planners.fcp import FcpPlanner
 from coop.planners.lane_keeping import LaneKeepingPlanner
+from coop.planners.lateral import lateral_profile
 from coop.scene import VehicleState
 from coop.vehicle import step_vehicle
 
@@ -61,10 +62,13 @@ def drive(config, selected, state, gains_off=True):
 def test_feedforward_alone_reproduces_qp_trajectory(config, source):
     """Regression (not stated in docs/): QP dynamics, psi = 0, start on the reference, no saturation
     -> the feedforward alone reproduces (p_x,k, v_x,k) at every t_k."""
+    centred = lateral_profile(0.0, 0.0, 0.0, config.scene.W_E, config.scene, config.planner,
+                              config.solver.constraint_tol)              # lane centre at rest
     if source.startswith("fcp"):
-        cand = {c.label: c for c in FcpPlanner(config).plan(0.0, 30.0, 0.0, 0.0)}[source[len("fcp_"):]]
+        cand = {c.label: c for c in FcpPlanner(config).plan(0.0, 30.0, 0.0, 0.0, centred)}[source[len("fcp_"):]]
     else:
-        cand = LaneKeepingPlanner(config).plan(0.0, 30.0, 0.0, 3.6, Obstacle(150.0, 0.0, 0.0, 5.0))
+        cand = LaneKeepingPlanner(config).plan(0.0, 30.0, 0.0, 3.6, Obstacle(150.0, 0.0, 0.0, 5.0),
+                                              centred)
     T = cand.trajectory
     states = drive(config, TimedTrajectory(2.0, T), VehicleState(0.0, 0.0, 0.0, 30.0))
     np.testing.assert_allclose([s.p_x for s in states], T.p_x, atol=1e-8)

@@ -114,13 +114,13 @@ def test_timeline_labels_follow_kept_and_fallback_cycles():
     """A cycle that keeps the previous pair still drives it; a Fallback cycle drives no candidate."""
     from coop.viz import _driven_labels
 
-    cycles = [{"fallback": False, "decision": {"pair": ["L", "C"]}},
-              {"fallback": False, "kept_previous": True, "decision": {"pair": ["K", "A"]}},
-              {"fallback": False, "decision": {"pair": ["K", "C"]}},
+    cycles = [{"fallback": False, "decision": {"pair": ["L", "0"]}},
+              {"fallback": False, "kept_previous": True, "decision": {"pair": ["K", "+1"]}},
+              {"fallback": False, "decision": {"pair": ["K", "0"]}},
               {"fallback": True, "decision": {"pair": None}},
               {"fallback": True}]
     assert _driven_labels(cycles, 0) == ["L", "L", "K", None, None]
-    assert _driven_labels(cycles, 1) == ["C", "C", "C", None, None]
+    assert _driven_labels(cycles, 1) == ["0", "0", "0", None, None]
 
 
 def test_vehicles_outside_the_view_are_named_with_distance_and_lane():
@@ -180,16 +180,27 @@ def test_mode_badge_tells_FCP_OAP_and_Fallback_apart():
 
 
 def test_header_names_the_mode_and_the_candidate_driven():
-    """cooperative_decision_making.tex Sec. 1: FCP plans A, C, D; OAP plans L, R, K.
-    In Fallback no candidate is driven."""
-    from coop.viz import CANDIDATE_NAMES, LABELS, MODE_NAMES, _driving
+    """cooperative_decision_making.tex Sec. 1: FCP plans j = -3..3 (acceleration j > 0,
+    constant speed j = 0, deceleration j < 0); OAP plans L, R, K. In Fallback no candidate is driven."""
+    from coop.viz import MODE_NAMES, _driving, candidate_name
 
-    assert set(CANDIDATE_NAMES) == set(LABELS)
     planning = {"fallback": False}
-    for mode, label in (("OAP", "L"), ("FCP", "D")):
+    named = {"L": "left change", "R": "right change", "K": "keep lane", "0": "constant speed",
+             "+1": "accelerate", "+3": "accelerate", "-1": "decelerate", "-3": "decelerate"}
+    for label, name in named.items():
+        assert candidate_name(label) == name
+    for mode, label in (("OAP", "L"), ("FCP", "-2")):
         text = _driving(planning, mode, label)
-        assert MODE_NAMES[mode] in text and f"{label} {CANDIDATE_NAMES[label]}" in text
+        assert MODE_NAMES[mode] in text and f"{label} {candidate_name(label)}" in text
     assert _driving({"fallback": True}, "Fallback", None) == MODE_NAMES["Fallback"]
+
+
+def test_decisions_timeline_has_a_row_per_fcp_candidate():
+    from coop.viz import _label_rows
+
+    cycles = [{"fallback": False, "decision": {"pair": ["K", "-2"]}}]
+    assert _label_rows(cycles, 3) == ("L", "R", "K", "-3", "-2", "-1", "0", "+1", "+2", "+3")
+    assert _label_rows(cycles, None) == ("L", "R", "K", "-2")     # config without fcp_j_max
 
 
 def test_vehicles_beyond_the_close_up_are_named_at_its_edge():
@@ -230,7 +241,7 @@ def test_candidate_labels_stay_in_the_close_up():
         ax.set_xlim(x0, x1)
         ax.set_ylim(-5.4, 5.4)
         _chips(ax, [(ends_inside, "K", "k", True), (leaves, "L", "k", False),
-                    (beyond, "A", "k", False), (behind, "D", "k", False)])
+                    (beyond, "+1", "k", False), (behind, "-1", "k", False)])
         anchors = {label.get_text(): label.xy for label in ax.texts}
     finally:
         plt.close(fig)

@@ -855,3 +855,38 @@ docs 반영: 사용자 요청으로 `scenario.tex`에 4절 "Scene Grid"를 추�
 - 5 패턴 비교 기준(2026-12-02 기준을 그대로 쓸지).
 - Fallback을 grid에서 어떻게 평가할지(보류. `scenario.tex` 4절은 "Fallback Mode is evaluated as well"이라고만 적음).
 - `D_obs` 기본값: `scenario.tex` 2절 표는 400 m → 150 m로 바뀌었고, `configs/v3.toml`의 `scene.D_obs`와 테스트 기대값은 400 m 그대로임. grid는 장면마다 `D_obs`를 지정하므로 영향이 없음. config와 테스트 기대값을 docs에 맞추기로 정했고(사용자, A안), 그 변경은 이 문서 변경과 따로 반영함.
+
+## FCP 후보 7개 확장 (2026-12-04)
+
+docs 변경(`fcp.tex`, `cooperative_decision_making.tex`, `simulation.tex`, 미커밋 상태)에 맞춰 FCP 후보를 A/C/D에서 j = −3..3으로 바꿈.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 후보 라벨은 부호 붙은 문자열 `"-3"…"-1"`, `"0"`, `"+1"…"+3"` (Q1 a) | `planners/fcp.py:fcp_label/fcp_index` | team | 해당 없음(docs는 j 표기) |
+| config `planner.delta_v_A`/`delta_v_D` 삭제, `planner.delta_v = 3.0`, `planner.fcp_j_max = 3`(정수, ≥1) 추가. 옛 키는 unknown key로 거부 (Q2 a) | `config.py:PlannerConfig`, `configs/v3.toml` | team | 값은 docs와 같음 |
+| A/C/D 기반 기존 테스트를 새 라벨·순서로 재작성 (Q3) | `tests/test_fcp.py`, `test_cooperation.py`, `test_nocomm.py`, `test_control.py`, `test_viz.py`, `test_multi_obstacle_loop.py` | team 승인 | 해당 없음 |
+| 사전 필터로 버린 후보도 후보 목록에 infeasible로 남김(`status="discarded"`, 이유 기록). 출력·로그 형식은 그대로 | `planners/fcp.py:pre_solve_reason/plan_one` | AI-provisional(동작 영향 없음: 어차피 선택 대상 아님) | 해당 없음 |
+| 선호 순서는 j의 부호와 \|j\|로 계산(`fcp_j_max`가 바뀌어도 docs 규칙 "그룹 안에서 \|j\| 작을수록 우선"을 따름) | `cooperation.py:_fcp_key_with_oap/_fcp_key_front/_fcp_key_rear` | docs | docs 그대로 |
+| 시각화: decisions.png에 FCP 행 7개, 애니메이션 헤더 cost 칸은 후보가 많으면 좁은 간격·정수 반올림·infeasible은 ×로 표시 | `viz.py:_label_rows/_cost_slot/_header` | AI-provisional(표시만) | 해당 없음 |
+
+검증(실행함):
+- 전체 테스트 364개 통과. 경고 6개(`optimal_inaccurate`)는 변경 전 HEAD에서도 같음.
+- 기본 장면 1회(scratchpad에 출력): 선택 결과는 변경 전과 같음(E `L`→`0`, O `0`). 120 cycle wall time 1.2 s → 2.3 s(두 차량 합계 cycle당 약 19 ms, 이 PC 기준).
+
+남은 것(team):
+- `scenario.tex` 그림·캡션의 A/C/D 표기, `ΔvA ≤ 5 m/s` 가정(open item).
+- 50 ms 예산은 기본 장면에서 여유가 있으나 느린 PC·다른 장면에서는 측정하지 않음.
+
+## 종방향 안전 여유 m_x, d_x^margin = 30 m 반영 (2026-12-04)
+
+`simulation.tex` 3절 표의 `m_x`, `d_x^margin`이 10 m에서 30 m로 바뀜(사용자 확인: 의도한 변경). `scenario.tex` 그림·캡션의 FCP 표기와 `ΔvA ≤ 5 m/s` open item 삭제도 사용자가 docs에서 직접 고침.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| `selection.m_x = 30.0`, `planner.d_x_margin = 30.0` | `configs/v3.toml`, `tests/test_config.py` | team(docs) | `simulation.tex` 3절 |
+| 10 m 여유를 전제로 짠 테스트 장면을 30 m 기준으로 다시 잡음(A안): LC 장면의 장애물 위치(중앙 165 m 정지, 목표 차로 −30 m·25.5 m/s와 45 m 정지, 겹침 구간 k = 44–50, 0–11, 4–26), 상대 차량 거리는 `(L_E+L)/2 + d_x_margin + 1 m`로 config에서 계산, 겹침 구간 기대값은 docs 공식으로 계산 | `tests/test_multi_obstacle.py:lane_change_scene`, `tests/test_nocomm.py:test_peer_keeps_its_own_length`, `tests/test_lane_change.py:test_overlap_window_spans_first_to_last_overlap`, `tests/test_cooperation.py:test_seven_by_seven_…` | team 승인(A안) / 장면 수치는 AI-provisional | 해당 없음 |
+| grid 장면 회귀 테스트(`D_obs` = 80, `v0_E` = 32)는 그 장면을 찾은 당시 값(`m_x` = `d_x_margin` = 10 m)으로 고정. 30 m에서는 t = 0부터 feasible 조합이 없어 Fallback | `tests/test_lane_change.py:test_boundary_coincidence_does_not_break_an_ongoing_lane_change` | team 승인(A안) | 해당 없음 |
+
+검증(실행함): 전체 테스트 367개 통과(경고 6개는 변경 전과 같음). 기본 장면 1회(scratchpad): 접촉·Fallback 없음, 선택 조합이 `L,0` 32 / `0,0` 88 → `L,0` 32 / `0,0` 62 / `+1,0` 26 cycle로 바뀜.
+
+참고(team): 30 m 여유에서는 `D_obs`가 가까운 장면(예: grid 50–90 m)에서 Fallback이 늘 수 있음. `simulation.tex` 89·98행의 `scenario.tex` 참조(`≥1.92`, `d_safe ≤ 15 m`)는 `scenario.tex`에 해당 내용이 없음(기존부터).

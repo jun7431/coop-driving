@@ -17,7 +17,10 @@ def test_defaults_match_docs():
     assert (scene.dt_sim, planner.h, planner.N) == (0.01, 0.1, 50)
     assert scene.v_max == planner.v_x_max == 40
     assert (planner.a_x_max, planner.a_x_soft, planner.k_target) == (6, 2, 30)
-    assert (planner.d_2, selection.m_y, selection.m_x, planner.d_safe) == (2.75, 0.75, 10, 15)
+    assert (planner.d_2, selection.m_y, selection.m_x, planner.d_safe) == (2.75, 0.75, 30, 15)
+    assert planner.d_x_margin == 30
+    # fcp.tex Sec. 1: j = -3..3, delta_v = 3 m/s
+    assert (planner.fcp_j_max, planner.delta_v) == (3, 3)
     # controller.tex Sec. 1
     ctrl, vehicle = config.controller, config.vehicle
     assert (ctrl.accel_scale, ctrl.delta_max, vehicle.wheelbase, vehicle.l_r, ctrl.a_y_lim) == (6, 0.5, 2.8, 1.4, 3)
@@ -45,6 +48,10 @@ def test_defaults_match_docs():
     "planner.window_tol=0",
     "planner.window_tol=-1e-5",
     "vehicle.l_r=-0.1",
+    "planner.delta_v_A=3.0",        # replaced by planner.delta_v
+    "planner.delta_v=0",
+    "planner.fcp_j_max=0",
+    "planner.fcp_j_max=1.5",        # integer required
 ])
 def test_invalid_values_are_rejected(override):
     with pytest.raises(ValueError):

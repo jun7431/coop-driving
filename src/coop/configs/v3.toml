@@ -54,8 +54,8 @@ a_x_max = 6.0            # PROVISIONAL
 a_x_soft = 2.0           # PROVISIONAL
 delta_a_x = 1.0          # PROVISIONAL, LK braking-parameter step
 a_x_set = 1.0            # PROVISIONAL, LC longitudinal profile
-delta_v_A = 3.0          # PROVISIONAL
-delta_v_D = 3.0          # PROVISIONAL
+delta_v = 3.0            # fcp.tex: FCP speed increment; candidate j targets v_x,0 + j * delta_v
+fcp_j_max = 3            # fcp.tex: FCP candidates j = -fcp_j_max..fcp_j_max (docs: 3)
 k_target = 30            # PROVISIONAL
 a_y_max = 3.0            # PROVISIONAL
 a_y_soft = 1.0           # PROVISIONAL
@@ -63,7 +63,7 @@ v_y_max = 1.5            # PROVISIONAL
 eps_y = 0.1              # PROVISIONAL
 d_1 = 0.8                # PROVISIONAL
 d_2 = 2.75              # simulation.tex: (W_E + W_S)/2 + m_y
-d_x_margin = 10.0        # PROVISIONAL
+d_x_margin = 30.0        # PROVISIONAL (simulation.tex Sec. 3, team 2026-12-04)
 d_safe = 15.0            # PROVISIONAL
 window_tol = 1e-5        # team 2026-12-03 (decisions_log): LC window test |dx| <= d_safe + window_tol; AI-provisional
 delta_p_x = 0.5          # simulation.tex Sec. 3: initial-state tolerances (initial tuning values)
@@ -73,7 +73,7 @@ delta_v_y = 0.2
 time_budget = 0.05       # system_overview.tex: planning + selection deadline per cycle [s]
 
 [selection]              # cooperative_decision_making.tex
-m_x = 10.0               # PROVISIONAL
+m_x = 30.0               # PROVISIONAL (simulation.tex Sec. 3, team 2026-12-04)
 m_y = 0.75               # simulation.tex
 tie_atol = 1e-6          # team Q2 (absolute tolerance); value AI-provisional
 

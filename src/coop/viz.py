@@ -25,18 +25,18 @@ from pathlib import Path
 
 import numpy as np
 
+from .planners.fcp import fcp_index, fcp_labels, is_fcp_label
 from .scene import Dimensions, body_corners, contact_pairs, obstacle_names
 
 # Validated categorical slots 1-2 (dataviz reference palette); S is a neutral obstacle.
 COLORS = {"E": "#2a78d6", "O": "#eb6834", "S": "#52514e"}
 INK, MUTED, GRID, SURFACE, ROAD = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb", "#e6e5e0"
 FAINT, LANE_LINE, ROAD_EDGE = "#8f8e88", "#ffffff", "#6b6a66"   # infeasible text, lane dividers, road edges
-LABELS = ("L", "R", "K", "A", "C", "D")
+OAP_LABELS = ("L", "R", "K")                     # FCP labels "-J".."+J" follow (planner.fcp_j_max)
 # Planning modes and candidates in words (cooperative_decision_making.tex Sec. 1 and 3).
 FALLBACK = "Fallback"
 MODE_NAMES = {"FCP": "free cruise", "OAP": "obstacle-aware", FALLBACK: "max braking in lane"}
-CANDIDATE_NAMES = {"L": "left change", "R": "right change", "K": "keep lane",
-                   "A": "accelerate", "C": "constant speed", "D": "decelerate"}
+OAP_NAMES = {"L": "left change", "R": "right change", "K": "keep lane"}
 CRITICAL = "#d03b3b"                             # Fallback badge: critical status colour (dataviz reference palette)
 # Animations: a header, a close-up that follows E and, below it, the whole range as a strip.
 # Both views are drawn to scale (equal axes).
@@ -62,7 +62,8 @@ HEADER_ROW, COST_ROW, HEADER_PAD = 0.55, 0.34, 0.1   # [in] header line, candida
 HEADER_BLOCK_X, HEADER_BLOCK_WIDTH = 1.55, 5.25  # [in] first vehicle block, block pitch
 HEADER_SWATCH, HEADER_NAME, HEADER_MODE = 0.07, 0.22, 0.62   # [in] offsets inside a block
 HEADER_GAP = 12.0                                # [pt] between the mode badge, the text after it and the speed
-HEADER_SLOT = 1.2                                # [in] pitch of the candidate cost slots
+HEADER_SLOT = 1.2                                # [in] largest pitch of the candidate cost slots
+HEADER_SLOT_GAP = 0.25                           # [in] free space between the last cost slot and the next block
 SIZE_TEXT, SIZE_SMALL = 9, 8                     # [pt] static figures: text, tick labels
 ANIM_TIME, ANIM_NAME, ANIM_MODE = 15, 14, 12.5   # [pt] animations: time, vehicle names, mode badges
 ANIM_TITLE, ANIM_TEXT, ANIM_SMALL = 11, 11, 9.5  # [pt] animations: panel titles, text, notes
@@ -268,8 +269,9 @@ def render_decisions(out: Path):
     import matplotlib.pyplot as plt
 
     t = np.array([c["t"] for c in cycles])
+    rows = _label_rows(cycles, metrics["config"]["planner"].get("fcp_j_max"))
     with _style():
-        fig, axes = plt.subplots(2, 1, figsize=(10, 4.6), sharex=True)
+        fig, axes = plt.subplots(2, 1, figsize=(10, 6.4), sharex=True)
         for ax, (i, name) in zip(axes, enumerate(("E", "O"))):
             _fallback_spans(ax, cycles, h, name)
             # A cycle that kept the previous pair still drives that pair.
@@ -281,7 +283,7 @@ def render_decisions(out: Path):
                 while end + 1 < len(cycles) and (labels[end + 1], modes[end + 1]) == (labels[k], modes[k]):
                     end += 1
                 if labels[k] is not None:
-                    ax.barh(LABELS.index(labels[k]), t[end] + h - t[k], left=t[k], height=0.7,
+                    ax.barh(rows.index(labels[k]), t[end] + h - t[k], left=t[k], height=0.7,
                             color=COLORS[name], alpha=1.0 if modes[k] == "OAP" else 0.55,
                             edgecolor=SURFACE, linewidth=1.0)
                 k = end + 1
@@ -289,8 +291,8 @@ def render_decisions(out: Path):
                     if c.get("decision", {}).get("own", {}).get(name, c.get("decision", {})).get("tie_broken")]
             for k in ties:
                 ax.plot(t[k] + h / 2, -0.8, "v", color=INK, markersize=5)
-            ax.set_yticks(range(len(LABELS)), LABELS)
-            ax.set_ylim(-1.2, len(LABELS) - 0.4)
+            ax.set_yticks(range(len(rows)), rows)
+            ax.set_ylim(-1.2, len(rows) - 0.4)
             ax.set_ylabel(f"{name}")
             ax.grid(axis="y", visible=False)
         axes[0].set_title("Selected candidate per cycle  (solid: OAP, light: FCP; "
@@ -399,13 +401,33 @@ def _badge(mode, name, pad):
                            "linewidth": BADGE_LINE}}
 
 
+def _label_rows(cycles, j_max=None):
+    """Rows of the decisions timeline: L, R, K, then the FCP labels j = -j_max..j_max in
+    order. Labels driven in the run but not in that list (outputs of older versions) follow."""
+    rows = list(OAP_LABELS) + list(fcp_labels(j_max) if j_max else ())
+    seen = {label for i in range(2) for label in _driven_labels(cycles, i) if label is not None}
+    extra = sorted(seen - set(rows), key=lambda label: (not is_fcp_label(label),
+                                                        fcp_index(label) if is_fcp_label(label) else 0, label))
+    return tuple(rows + extra)
+
+
+def candidate_name(label):
+    """A candidate in words (cooperative_decision_making.tex Sec. 1): L, R, K, or FCP j by its sign."""
+    if label in OAP_NAMES:
+        return OAP_NAMES[label]
+    if is_fcp_label(label):
+        j = fcp_index(label)
+        return "constant speed" if j == 0 else ("accelerate" if j > 0 else "decelerate")
+    return ""
+
+
 def _driving(cycle, mode, label):
     """What a vehicle does in a cycle, in words: its mode, then the candidate it drives
     (``label``; the kept one in a cycle that keeps the previous pair, none in Fallback)."""
     text = MODE_NAMES.get(mode, "")
     if mode == FALLBACK or label is None:
         return text
-    return f"{text}  \N{RIGHTWARDS ARROW}  {label} {CANDIDATE_NAMES.get(label, '')}"
+    return f"{text}  \N{RIGHTWARDS ARROW}  {label} {candidate_name(label)}"
 
 
 def _view(steps, scene, stride, n_cycles):
@@ -537,11 +559,13 @@ def _chips(ax, paths, size=ANIM_CHIP, pitch=CHIP_PITCH):
                           "edgecolor": color, "linewidth": 0.8})
 
 
-def _cost_slot(cand, chosen):
-    """Text and style of one candidate in the cost row of the header."""
+def _cost_slot(cand, chosen, short=False):
+    """Text and style of one candidate in the cost row of the header (``short``: the cost is
+    rounded to a whole number and an infeasible candidate is marked with a cross)."""
     if not cand["feasible"]:
-        return f"{cand['label']} infeasible", FAINT, "normal"
-    cost = f"{cand['cost']:.1f}".replace("-", MINUS)
+        return f"{cand['label']} {'×' if short else 'infeasible'}", FAINT, "normal"
+    cost = f"{cand['cost']:.0f}" if short else f"{cand['cost']:.1f}"
+    cost = cost.replace("-", MINUS)
     return f"{cand['label']} {cost}", (INK if chosen else MUTED), ("bold" if chosen else "normal")
 
 
@@ -574,10 +598,15 @@ def _header(ax, width, rows, cycle, speeds, driven):
         ax.annotate(f"{speeds[name]:.1f} m/s", (1, 0), xycoords=doing, xytext=(HEADER_GAP, 0),
                     textcoords="offset points", color=MUTED, fontsize=ANIM_TEXT, va="bottom")
         if rows > 1:
-            for slot, cand in enumerate(cycle.get("candidates", {}).get(name, [])):
-                text, color, weight = _cost_slot(cand, cand["label"] == pair[j])
-                ax.text(x + HEADER_MODE + slot * HEADER_SLOT, COST_ROW / 2, text, color=color,
-                        fontsize=ANIM_SMALL, weight=weight, va="center_baseline")
+            cands = cycle.get("candidates", {}).get(name, [])
+            # Seven FCP candidates share the width that three OAP candidates use at HEADER_SLOT.
+            room = HEADER_BLOCK_WIDTH - HEADER_MODE - HEADER_SLOT_GAP
+            pitch = min(HEADER_SLOT, room / max(len(cands), 1))
+            short = pitch < HEADER_SLOT
+            for slot, cand in enumerate(cands):
+                text, color, weight = _cost_slot(cand, cand["label"] == pair[j], short)
+                ax.text(x + HEADER_MODE + slot * pitch, COST_ROW / 2, text, color=color,
+                        fontsize=ANIM_CHIP if short else ANIM_SMALL, weight=weight, va="center_baseline")
 
 
 def _tint(color, ground, share=OTHER_TINT):

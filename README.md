@@ -11,7 +11,7 @@
 | 단계 | 내용 | 코드 |
 | --- | --- | --- |
 | 모드 | 같은 차로 앞에 S가 있으면 OAP, 없으면 FCP | `scene.py` |
-| FCP | 가속·등속·감속 후보 A/C/D (QP) | `planners/fcp.py` |
+| FCP | 목표 속도 v_x,0 + jΔv 후보 j = −3..3 (QP) | `planners/fcp.py` |
 | OAP | 좌·우 차선 변경 L/R (QP), 차로 유지 K (SOCP) | `planners/lane_change.py`, `planners/lane_keeping.py` |
 | 선택 | 9쌍 충돌 판정, 최소 합산 비용, 동점 규칙, 가능한 쌍이 없으면 Fallback | `cooperation.py` |
 | 추종 | pure pursuit + feedforward/PD | `control.py` |

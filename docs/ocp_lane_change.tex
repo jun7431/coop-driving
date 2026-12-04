@@ -27,10 +27,10 @@
 
 \section*{1. Problem Setting}
 \begin{itemize}[leftmargin=1.5em,topsep=2pt,itemsep=1pt]
-\item Left and right lane-change candidates are generated independently. For each candidate, non-communicating obstacles are classified as \texttt{center} (current lane) or \texttt{target} (destination lane); obstacles in other lanes are not considered.
+\item Left and right lane-change candidates are generated independently. For each candidate, consider non-communicating obstacles assigned to the current or destination lane (\texttt{scenario.tex}, Sec.~3).
 \item The coordinate axes are $+x$ along travel and $+y$ to the left; vehicles and obstacles are modeled as axis-aligned rectangles.
 \item A point-mass lateral model is used, with $h=0.1\,\mathrm{s}$ and $N=50$ ($T=5\,\mathrm{s}$).
-\item The initial ego state, longitudinal profile, and obstacle trajectories are fixed before the QP. Obstacles are assumed to stay in their lanes.
+\item The initial ego state, longitudinal profile, and obstacle trajectories are fixed before the QP. Obstacle lane assignments are fixed over the horizon.
 \end{itemize}
 
 \textbf{Direction and corridor.} $\sigma=+1$ (Left), $\sigma=-1$ (Right).
@@ -43,14 +43,14 @@
 \end{equation}
 
 \textbf{Obstacle classes (defined for each lane-change candidate).}
-For obstacle $j$, let $c_j\in\{\mathrm{center},\mathrm{target}\}$ and define
+For each physical obstacle, create one virtual obstacle $j$ per assigned lane that is current or target, with the same measured longitudinal position, speed and vehicle length. Let $c_j\in\{\mathrm{center},\mathrm{target}\}$ denote the class of each virtual obstacle and define
 \begin{equation}
 \Ocen=\{j:c_j=\mathrm{center}\},\qquad
 \Otar=\{j:c_j=\mathrm{target}\}.
 \end{equation}
 The obstacle's fixed lateral coordinate is $p_y^{(j)}=\pyc$ for
 $j\in\Ocen$, and $p_y^{(j)}=\pyt$ for $j\in\Otar$.
-The classification is relative to the chosen left/right maneuver.
+A physical obstacle assigned to both lanes thus contributes two virtual obstacles with identical longitudinal windows (Sec.~4).
 
 \textbf{Fixed parameters.}
 \begin{center}
@@ -63,7 +63,6 @@ $W_{\mathrm{lane}}$ & Lane width \\
 $d_x^{\mathrm{margin}},\ L_{\mathrm{ego}},\ L_j$ & Longitudinal safety margin and lengths of ego/obstacle $j$ \\
 $v_y^{\max},\ a_y^{\max},\ a_y^{\mathrm{soft}}$ & Hard lateral-speed limit, hard lateral-acceleration limit, soft comfort limit \\
 $\epsilon_y$ & Allowed terminal lateral-position error \\
-$\delta_{p_x},\ \delta_{v_x},\ \delta_{p_y},\ \delta_{v_y}$ & Positive initial-state error tolerances \\
 $r_a,\ r_s>0$ & Weights for lateral acceleration and slack penalty \\
 $\vxst,\ \axset>0$ & Preset longitudinal cruising speed and acceleration/deceleration magnitude \\
 \bottomrule
@@ -71,17 +70,8 @@ $\vxst,\ \axset>0$ & Preset longitudinal cruising speed and acceleration/deceler
 \end{center}
 
 \section*{2. Initial State Selection (Preprocessing)}
-At planning iteration $n$, let $\hat q^{(n)}$ be the current measured value and $q_1^{*,(n-1)}$ the $k=1$ value of the previously selected trajectory.
-For each $q\in\{p_x,v_x,p_y,v_y\}$, set
-\begin{equation}
-\tilde q_0^{(n)}=
-\begin{cases}
-q_1^{*,(n-1)}, & \text{if a valid previous plan exists and }
-|\hat q^{(n)}-q_1^{*,(n-1)}|\le\delta_q,\\
-\hat q^{(n)}, & \text{otherwise}.
-\end{cases}
-\end{equation}
-Omit the iteration index below. For each lane-change candidate, set
+Use the common preprocessed state $\tilde q_0$ (\texttt{simulation.tex}, Sec.~1).
+For each lane-change candidate, set
 \begin{equation}
  p_{x,0}=\tilde p_{x,0},\quad v_{x,0}=\tilde v_{x,0},\quad
  p_{y,0}=\operatorname{clip}(\tilde p_{y,0},p_y^{\min},p_y^{\max}),\quad

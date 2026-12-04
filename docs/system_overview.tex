@@ -37,79 +37,48 @@ obstacles using locally available information.
 \item \textbf{Assumptions:} Vehicle states and predictions are accurate and
 synchronized. Communication is either ideal or absent. Under ideal communication,
 exchanged information is complete and delay-free. Without communication, nothing
-is exchanged and each vehicle treats the other as a non-communicating vehicle.
+is exchanged, including decision modes. Each active vehicle continues its own part of a locally valid stored joint trajectory; otherwise it plans independently, treating the other as an obstacle.
 A delay of at most the $0.1\,\mathrm{s}$ replanning period is treated as ideal
 communication, because the information arrives no later than the start of the
 next planning cycle; a longer delay is treated as no communication.
 \end{itemize}
 
 \section*{2. Proposed Methodology and System Architecture}
-Each vehicle plans trajectories locally and exchanges feasible candidates and their
-costs with the other vehicle. Both vehicles perform cooperative selection using the
-shared information; no central trajectory optimizer is required.
+Planning and selection are decentralized. Both vehicles use the same decision rules and synchronized measurements. The diagram applies to each active vehicle; a vehicle in Fallback Mode skips planning.
 
 \begin{center}
 \begin{tikzpicture}[
   font=\small,
-  planbox/.style={draw=black!45,rounded corners=1.5pt,fill=black!3,
-    text width=5.3cm,minimum height=0.67cm,align=center,inner sep=3pt},
+  blk/.style={draw=black!45,rounded corners=1.5pt,fill=black!3,
+    text width=4.6cm,minimum height=0.75cm,align=center,inner sep=3pt},
   arrow/.style={-{Latex[length=2mm]},line width=0.55pt,draw=black!70}
 ]
-\node[font=\bfseries] at (-3.8,0.65) {Vehicle 1};
-\node[font=\bfseries] at ( 3.8,0.65) {Vehicle 2};
-\node[planbox] (v1s) at (-3.8, 0) {Vehicle state and surroundings};
-\node[planbox] (v2s) at ( 3.8, 0) {Vehicle state and surroundings};
-\node[planbox] (v1p) at (-3.8,-1.12) {Local trajectory planning\\and cost evaluation};
-\node[planbox] (v2p) at ( 3.8,-1.12) {Local trajectory planning\\and cost evaluation};
-\node[planbox] (v1c) at (-3.8,-2.24) {Feasible candidate trajectories\\and costs};
-\node[planbox] (v2c) at ( 3.8,-2.24) {Feasible candidate trajectories\\and costs};
-\node[planbox] (v1d) at (-3.8,-3.65) {Cooperative selection:\\collision checking and joint-cost minimization};
-\node[planbox] (v2d) at ( 3.8,-3.65) {Cooperative selection:\\collision checking and joint-cost minimization};
-\node[planbox] (v1e) at (-3.8,-4.95) {Execute selected trajectory\\and replan};
-\node[planbox] (v2e) at ( 3.8,-4.95) {Execute selected trajectory\\and replan};
-\foreach \i in {1,2}{
-  \draw[arrow] (v\i s) -- (v\i p);
-  \draw[arrow] (v\i p) -- (v\i c);
-  \draw[arrow] (v\i c) -- (v\i d);
-  \draw[arrow] (v\i d) -- (v\i e);
-}
-\draw[<->,line width=0.65pt,draw=black!75] (v1c.east) --
-  node[above,font=\scriptsize,align=center,fill=white,inner sep=1.5pt]
-  {V2V communication} (v2c.west);
+\node[blk] (s) at (0,0) {Measure $E$, $O$, $S$};
+\node[blk] (c) at (0,-1.15) {Communication available\\and partner reports active?};
+\node[blk] (p) at (-5,-2.55) {Local FCP/OAP and V2V exchange};
+\node[blk] (v) at (2.5,-2.55) {No communication and\\local joint record valid?};
+\node[blk] (j) at (-5,-4) {Cooperative selection\\and joint record update};
+\node[blk] (t) at (0,-4) {Joint trajectory\\continuation};
+\node[blk] (i) at (5,-4) {Independent FCP/OAP\\and selection if not in Fallback};
+\node[blk] (e) at (0,-5.55) {Track for $T_{\mathrm{plan}}$\\or execute Fallback};
+\draw[arrow] (s) -- (c);
+\draw[arrow] (c.south) -- ++(0,-0.25) -| node[pos=0.25,above,font=\scriptsize]{Yes} (p.north);
+\draw[arrow] (c.south) -- ++(0,-0.25) -| node[pos=0.25,above,font=\scriptsize]{No} (v.north);
+\draw[arrow] (p) -- (j);
+\draw[arrow] (v.south) -- ++(0,-0.22) -| node[pos=0.25,above,font=\scriptsize]{Yes} (t.north);
+\draw[arrow] (v.south) -- ++(0,-0.22) -| node[pos=0.25,above,font=\scriptsize]{No} (i.north);
+\draw[arrow] (j.south) -- ++(0,-0.25) -| (e.north);
+\draw[arrow] (i.south) -- ++(0,-0.25) -| (e.north);
+\draw[arrow] (t) -- (e);
 \end{tikzpicture}
 \end{center}
 \vspace{-1mm}
 
-At each planning cycle, the vehicles perform the following steps:
 \begin{itemize}
-\item \textbf{Free-cruise planning(FCP):} When no non-communicating vehicle is ahead,
-each vehicle generates acceleration, constant-speed, and deceleration
-trajectories. See \texttt{fcp.tex} for the detailed formulation.
-
-\item \textbf{Obstacle-aware planning(OAP):} When a non-communicating vehicle is
-ahead, each vehicle considers left lane change, right lane change, and lane
-keeping. The candidate trajectories are optimized under motion and safety
-constraints; infeasible candidates are discarded, and the remaining ones are
-assigned costs. See \texttt{ocp\_lane\_change.tex} and
-\texttt{ocp\_lane\_keeping.tex} for details.
-
-\item \textbf{Cooperative decision making:} The two vehicles exchange
-feasible candidate trajectories and their costs, exclude colliding pairs,
-and select the collision-free pair with the lowest combined cost.\newline
-See \texttt{cooperative\_decision\_making.tex} for the collision test and
-selection rule.
-
-\item \textbf{Execution and replanning:} Each vehicle executes the first
-$0.1\,\mathrm{s}$ of its selected trajectory, updates its state, and replans
-with a $5\,\mathrm{s}$ prediction horizon.
-The entire planning process, including cooperative trajectory selection,
-must be completed within a $50\,\mathrm{ms}$ time budget.
-If selection is not completed within this deadline, both vehicles
-continue following its previously selected trajectory.
-If no previous trajectory is available, the vehicle enters fallback mode.
-Without communication, this rule applies to each vehicle separately: only the
-vehicle that misses the deadline continues following its previously selected
-trajectory or enters fallback mode.
+\item \textbf{Local planning:} When a new plan is required, select FCP or OAP as in \texttt{scenario.tex}, Sec.~3. FCP generates speed-change candidates (\texttt{fcp.tex}); OAP generates lane-keeping and lane-change candidates (\texttt{ocp\_lane\_keeping.tex}, \texttt{ocp\_lane\_change.tex}).
+\item \textbf{Cooperative decision making:} Exchange feasible candidates and costs, check pairwise collisions, and minimize joint cost (\texttt{cooperative\_decision\_making.tex}).
+\item \textbf{Non-communicating decision making:} Continue a valid stored joint trajectory without replanning; otherwise plan and select independently (\texttt{non\_communicating\_decision\_making.tex}). A vehicle entering Fallback Mode stops planning and clears only its own joint record. Its partner plans independently if informed through communication; otherwise it uses its local validity check.
+\item \textbf{Execution and replanning:} Track the selected or continued reference for $0.1\,\mathrm{s}$, with a $5\,\mathrm{s}$ planning horizon (\texttt{simulation.tex}). Planning and selection must finish within $50\,\mathrm{ms}$. On a deadline miss, the cooperative pair (or the affected independent vehicle) continues its previous reference if a full execution interval remains; otherwise enter Fallback Mode. This deadline rule is separate from joint trajectory validity and is not exercised in the simulation.
 \end{itemize}
 
 \end{document}

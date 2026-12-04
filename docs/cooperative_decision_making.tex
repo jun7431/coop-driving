@@ -33,21 +33,19 @@ The shared input from each vehicle is its set of \textbf{feasible candidate traj
 \mathcal T_v=\{T_v^i:i\in\Iset_v\},\qquad
 \mathcal J_v=\{J_v^i:i\in\Iset_v\},\qquad v\in\{E,O\}.
 \]
-$T_v^i=\{(p_{x,k}^{v,i},p_{y,k}^{v,i})\}_{k=0}^N$ is a predicted trajectory;
+$T_v^i=\{(p_{x,k}^{v,i},v_{x,k}^{v,i},p_{y,k}^{v,i},v_{y,k}^{v,i})\}_{k=0}^N$
+(with $v_{y,k}=0$ for FCP/LK) is a predicted state trajectory;
 $J_v^i$ is its finalized candidate cost (optimization cost plus applicable selection terms).
 All shared candidates have already passed their own vehicle's feasibility check.
 
-The high-level planner selects OAP if a \emph{non-communicating vehicle} is ahead;
-otherwise it selects FCP. Cooperative selection supports FCP--FCP and FCP--OAP
+Select FCP/OAP as in \texttt{scenario.tex}, Sec.~3. Cooperative selection supports FCP--FCP and FCP--OAP
 (in either vehicle order).
 % TODO: OAP--OAP.
 
 \textbf{Assumptions:} complete V2V sharing of $\mathcal T_v,\mathcal J_v$; zero
 communication delay and state-estimation error; equal cost scales; identical
 decision rules and common-time-aligned trajectories (planning itself is decentralized).
-The rules of this document apply only to planning cycles with communication
-(\texttt{system\_overview.tex}); in a cycle without communication no pair is selected
-(\texttt{simulation.tex}, Sec.~1).
+Cooperative selection applies only when communication is available and both vehicles report that they are not in Fallback Mode. Otherwise use \texttt{non\_communicating\_decision\_making.tex} for each active vehicle.
 \[
 N=50,\qquad h=T_{\mathrm{plan}}=0.1\,\mathrm{s},\qquad
 T_{\mathrm{horizon}}=Nh=5\,\mathrm{s}.
@@ -87,8 +85,8 @@ J_{ij}^{\mathrm{joint}}=J_E^i+J_O^j,\qquad
 \]
 If $|\mathcal M|=1$, both vehicles select its unique element $(i^*,j^*)$.
 If $|\mathcal M|>1$, follow tie-breaking rule.
-The vehicles execute the first $T_{\mathrm{plan}}$ of their selected trajectories
-before replanning.
+Each vehicle stores its own copy of the selected joint trajectory (\texttt{non\_communicating\_decision\_making.tex}, Sec.~2)
+executes its first $T_{\mathrm{plan}}$.
 \paragraph{Fallback Mode.}
 If $\Fset=\varnothing$, both vehicles enter Fallback Mode.
 Each vehicle independently performs maximum longitudinal
@@ -99,6 +97,8 @@ p_{y,k}^{ref}=p_y^{cen},
 v_{x,k}^{ref}=
 \max(v_{x,0}-kh a_x^{max},0).
 \]
+Fallback is absorbing until the end of the run: no further planning; brake to rest and stay there.
+Each vehicle entering Fallback Mode clears only its local joint record. With communication, vehicles exchange their Fallback status before planning; an active vehicle whose partner reports Fallback Mode plans independently. Without communication, the partner's mode is unknown.
 
 \section*{4. Tie-Breaking Rule}
 

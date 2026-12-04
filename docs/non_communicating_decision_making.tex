@@ -1,0 +1,79 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=19mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{titlesec}
+\titleformat*{\section}{\large\bfseries}
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\newcommand{\Iset}{\mathcal I}
+\begin{document}
+\begin{center}
+{\Large\bfseries Non-Communicating Decision Making}
+\end{center}
+\vspace{-5mm}
+
+\section*{1. Problem Setting}
+Both vehicles have identical, exact and synchronized measurements of $E$, $O$, and $S$. Without communication, each knows only its own decision mode.
+Use the planning period $h=T_{\mathrm{plan}}$, horizon $N$, and cycle time $t_m=mh$
+(\texttt{simulation.tex}).
+
+\section*{2. Stored Joint Trajectory}
+Each vehicle $u\in\{E,O\}$ locally retains only the joint trajectory it used in the preceding cycle, if any.
+Let $m_0$ be its original cooperative selection cycle. Store the selected pair
+$(i^*,j^*)$, feasibility flag $F_{i^*j^*}^{(m_0)}$, and state trajectories
+\[
+\mathcal Q_E=\mathcal Q_O=\{p_x,v_x,p_y,v_y\},\qquad
+\mathcal Q_S=\{p_x,v_x,p_y\},
+\]
+\[
+T_v^{*,(m_0)}=\{(q_{v,k}^{*,(m_0)})_{q\in\mathcal Q_v}\}_{k=0}^N,
+\qquad v\in\{E,O,S\}.
+\]
+For FCP and lane keeping, $v_{y,k}=0$. Predict $S$ from its measured state
+at $t_{m_0}$ with constant $v_x$ and fixed $p_y$.
+Each vehicle retains its own full tracking reference separately (\texttt{simulation.tex}, Sec.~1).
+Each vehicle overwrites its local record upon successful cooperative selection,
+retains it during continuation, and clears it upon failed validity, independent planning
+or its own entry into Fallback Mode. Clearing the local joint record does not clear its individual reference.
+
+\section*{3. Joint Trajectory Validity}
+For a vehicle not in Fallback Mode with a local record, let $k=m-m_0$
+and $\hat q_v^{(m)}$ denote the measured state component. Validity requires
+\begin{equation}
+\boxed{\begin{aligned}
+&F_{i^*j^*}^{(m_0)}=1, &&\text{previous joint feasibility},\\
+&0\le k<N, &&\text{remaining horizon},\\
+&\left|\hat q_v^{(m)}-q_{v,k}^{*,(m_0)}\right|\le\delta_q,
+&&\forall v\in\{E,O,S\},\quad\forall q\in\mathcal Q_v.
+\end{aligned}}
+\end{equation}
+Check the index before accessing the stored states.
+Use the provisional tolerances $\delta_q$ of \texttt{simulation.tex}, Sec.~3.
+Validity is not a collision-free guarantee under tracking errors.
+
+\section*{4. Joint Trajectory Continuation}
+If locally valid, track the stored trajectory for the own vehicle over $[t_m,t_m+h]$ without replanning,
+keeping the reference start time $t_0=t_{m_0}$ (\texttt{controller.tex}).
+Recheck validity at each cycle without communication. The other vehicle's mode is not a validity condition.
+
+\section*{5. Independent Decision Making}
+If its record is absent or invalid (or the partner reports Fallback Mode when communication is available), a vehicle not in Fallback Mode plans independently and treats the other as an obstacle like $S$:
+constant $v_x$ from current measurements and its own length.
+Use the obstacle lane assignment of \texttt{scenario.tex}, Sec.~3; LC retains the lane-center obstacle model (\texttt{ocp\_lane\_change.tex}, Sec.~1).
+Select FCP/OAP as in \texttt{scenario.tex}, Sec.~3. Among individually feasible candidates $\Iset_v$, select
+\[
+i_v^*\in\underset{i\in\Iset_v}{\operatorname*{arg\,min}}\;J_v^i.
+\]
+Tie-breaking: OAP $K\succ R\succ L$; FCP $0\succ-1\succ-2\succ-3\succ1\succ2\succ3$.
+Execute the first $T_{\mathrm{plan}}$ and replan.
+
+\paragraph{Fallback Mode.}
+If $\Iset_v=\varnothing$, vehicle $v$ alone enters Fallback Mode
+(\texttt{cooperative\_decision\_making.tex}, Sec.~3).
+\end{document}

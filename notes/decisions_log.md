@@ -904,3 +904,21 @@ docs 변경(`fcp.tex`, `cooperative_decision_making.tex`, `simulation.tex`, 미�
 
 미해결(team):
 - 141행 "small `D_obs` that lead to Fallback Mode or contact": 최소 `D_obs`가 100 m가 되어 grid 안에 Fallback·접촉 장면이 남는지 확인하지 않음(`m_x` = `d_x_margin` = 30 m 기준 미실행).
+
+## 중복·무의미 테스트 정리 (2026-12-04)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 다른 테스트와 겹치거나 의미가 없는 테스트를 삭제(origin/main 2283a65 기준 367 → 313개). 남은 테스트가 같은 성질을 검사하는 것만 지움. 예: 같은 속도 한계 검사 2벌, 미지정 키 거부를 키 이름만 바꿔 다시 검사, 같은 장면의 재현성·출력 검사, 오래전에 없앤 CLI 옵션 거부 | `tests/` 12개 파일 | team(목록 승인) | 해당 없음 |
+| `planner.time_budget` 기본값 검사는 `test_time_budget.py`에서 `test_config.py::test_defaults_match_docs`로 옮김(값 0.05 그대로) | `tests/test_config.py` | team(목록 승인) | 해당 없음 |
+| Kit 경로 테스트(`test_simulation.py`, `test_cli.py`의 kit 검사)는 유지(215행 결정 그대로) | `tests/test_simulation.py` | team | 해당 없음 |
+| `test_multi_obstacle_loop.py`는 시나리오 카탈로그와 루프 시나리오 6개를 그대로 유지 | `tests/test_multi_obstacle_loop.py` | team | 해당 없음 |
+| viz의 그림 세부 검사(색 `_tint`, 배지 `_badge`, 문구 `_driving`, 라벨 `_chips`·`_edge_chips`·`_outside`, 축척 `_layout`)는 삭제. 차체 기하, 사이클당 프레임 1개, view 범위, 주행 라벨, 그림 생성 검사는 유지 | `tests/test_viz.py` | team | 해당 없음 |
+| docs에 없는 controller 회귀 검사(feedforward 재현, 상태 없음, 궤적 읽기 전용)와 V3Env에서 옮겨 온 정지 차량 검사는 삭제. 실제 버그에서 나온 회귀 검사(`test_boundary_coincidence…`)와 위치 피드백 검사는 유지 | `tests/test_control.py`, `tests/test_scene.py` | team | 해당 없음 |
+
+검증(실행함): 전체 테스트 313개 통과(경고 5개, `optimal_inaccurate`).
+
+보류(team, 당분간 유지): FCP 후보 7개 확장(#16)으로 생긴 겹침 후보 3개.
+- `test_cooperation.py::test_fcp_fcp_preferences_without_collisions`: `test_fcp_fcp_front_and_rear_orders`가 전체 순서를 검사함.
+- `test_cooperation.py::test_fcp_oap_tie_breaking_preferences`: FCP 부분은 `test_fcp_order_against_oap_vehicle`과 겹침. OAP의 R > L 순서는 이 테스트에만 있음.
+- `test_viz.py::test_decisions_timeline_has_a_row_per_fcp_candidate`: 그림 세부 검사(위 viz 기준이면 삭제 대상).

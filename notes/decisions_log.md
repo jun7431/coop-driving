@@ -952,3 +952,18 @@ docs 변경(`fcp.tex`, `cooperative_decision_making.tex`, `simulation.tex`, 미�
 
 원인(기록): 통신이 없는 cycle 2–3에서 이제 joint 궤적을 이어 따라가므로 계획을 하지 않아, 위 5개 테스트가 주입한 조건이 작동하지 않았음.
 검증(실행함): 전체 377개 통과(경고 6개는 이전과 같음). 기본 장면은 통신이 항상 있어 동작이 바뀌지 않음.
+
+## FCP/LK 공통 횡방향 프로파일 (lateral_profile.tex) 구현 (2026-12-04)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| config 키 `planner.T_y_min = 1.0`, `T_y_max = 5.0`, `delta_T_y = 0.1` 추가(모두 양수, `T_y_min ≤ T_y_max`) | `config.py:PlannerConfig`, `configs/v3.toml` | docs 값 / 키 이름은 team(사용자 승인) | `simulation.tex` 3절 |
+| `T_y_min > N h`이면 탐색할 T_y가 없어 FCP·LK가 항상 버려지므로 설정을 거부 | `config.py:PlannerConfig.__post_init__` | team(사용자, 권장안) | docs에 없음 |
+| 횡방향 실현 가능성 검사(도로 끝, `v_y_max`, `a_y_max`)에 `solver.constraint_tol` 허용오차를 적용. 초기 v_y는 클리핑하지 않으므로, LC 궤적이 허용오차 안에서 `v_y_max`를 넘더라도 FCP/LK가 전부 버려지지 않게 함 | `planners/lateral.py:is_feasible` | team(사용자, 권장안) | docs에 없음 |
+| 공통 프로파일은 `Planners.plan`에서 차량마다 한 번 만들고(폭 `W_E`/`W_O`), `FcpPlanner.plan`·`LaneKeepingPlanner.plan`에 마지막 인자 `lateral`(`LateralProfile` 또는 실현 불가 시 `None`)로 넘김(public 시그니처 변경). 실현 불가면 후보에 `reason="lateral profile infeasible"`, 선택된 T_y*는 `cost_terms["T_y"]` | `planners/lateral.py`, `planners/fcp.py`, `planners/lane_keeping.py`, `simulation.py:Planners.plan` | team(사용자 승인; 승인 때 말한 `p_y0, v_y0` 인자 대신 프로파일 객체를 넘기는 형태로 구현) | `simulation.tex` 1절, `fcp.tex` 2·4절, `ocp_lane_keeping.tex` 2절 |
+| 궤적의 `a_y`(N개, 로그·그림만 사용)는 a_y(kh)를 샘플링, `kh > T_y*`이면 0 | `planners/lateral.py:lateral_profile` | AI-provisional(동작 영향 없음; docs는 p_y, v_y만 샘플링 명시) | docs에 없음 |
+| 실현 가능성은 각 양(p_y, v_y, a_y)을 끝점과 docs의 극값 시각 전체 합집합에서 평가(각 양의 docs 검사 시각을 포함하므로 결과 동일) | `planners/lateral.py:check_times` | AI-provisional(구현 방식) | `lateral_profile.tex` 2절 |
+| 기존 테스트: FCP/LK 호출에 차선 중심·정지 상태 프로파일(`at_centre`) 인자 추가, spy 2개 인자 추가. `test_continuation.py:test_record_expires_after_the_horizon`은 N = 5(Nh = 0.5 s)라 새 검사에 걸려 `planner.T_y_min=0.5` 설정 추가(기대값 변경 없음) | `tests/test_fcp.py`, `test_lane_keeping.py`, `test_control.py`, `test_bicycle.py`, `test_initial_state.py`, `test_continuation.py` | AI(호출 인자·설정 입력만) | 해당 없음 |
+| 새 테스트 `tests/test_lateral_profile.py`, config 범위 검사 4개 | `tests/test_lateral_profile.py`, `tests/test_config.py` | docs | 해당 없음 |
+
+검증(실행함): 전체 407개 통과(경고 6개는 이전과 같음).

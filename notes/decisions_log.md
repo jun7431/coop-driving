@@ -904,3 +904,51 @@ docs 변경(`fcp.tex`, `cooperative_decision_making.tex`, `simulation.tex`, 미�
 
 미해결(team):
 - 141행 "small `D_obs` that lead to Fallback Mode or contact": 최소 `D_obs`가 100 m가 되어 grid 안에 Fallback·접촉 장면이 남는지 확인하지 않음(`m_x` = `d_x_margin` = 30 m 기준 미실행).
+
+## 비통신 의사결정 문서(`non_communicating_decision_making.tex`) 검토 결과 (2026-12-04)
+
+사용자가 `docs/`에 비통신 동작(joint 궤적 이어 따라가기 / 각자 계획)을 추가함(미커밋). 검토 중 나온 질문에 대한 사용자 결정. 코드는 아직 바꾸지 않음.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| Fallback 차량도 상대 차량은 등속 장애물로 예측(실제는 `a_x^max` 감속). 문서 그대로 | `non_communicating_decision_making.tex` 5절 | team(사용자) | docs 그대로 |
+| 유효성 조건 `F^{(m0)}_{i*j*}=1`은 m0에서 판정한 결과를 저장해 그대로 사용(현재 상태로 다시 검사하지 않음) | `non_communicating_decision_making.tex` 2–3절 | team(사용자) | docs 그대로 |
+| 각자 계획 시 상대 차량(E/O)은 `\|p_y − 차선 중심\| > δ_lane`이면 이웃 차선에도 장애물로 배정(두 차선에 동시 배정). 각 차선에서는 그 차선 중심에 있는 장애물로 모델링(LC의 lane-center 모델 유지). LK·LC·FCP/OAP 판정("ahead")에 모두 적용 | 미구현 | team(사용자) | 반영됨: `scenario.tex` 3절 `𝓛_j = {n : \|p̂_y − p_y^{lane n}\| ≤ W_lane − δ_lane}` (경계 접촉 포함, 즉 중심에서 δ_lane 이상 벗어나면 이웃 차선 포함; 모든 비통신 차량에 적용, horizon 동안 고정), `ocp_lane_change.tex` 1절(차선마다 가상 장애물), `non_communicating_decision_making.tex` 5절 |
+| `δ_lane = 0.8 m` (= d_1 = (W_lane − W)/2: 차체가 차선에 닿는 오프셋), config에 이름 있는 값으로 둠 | 미구현 | team(사용자) | 반영됨: `simulation.tex` 3절 표 |
+
+미해결(team):
+- ~~Fallback 상태를 통신 복구 시 어떻게 공유하는지~~ → 사용자가 docs에 반영함: 통신 cycle마다 계획 전에 Fallback 상태를 교환하고, 통신이 없으면 상대 모드는 모름. joint record는 차량마다 따로 가짐(`cooperative_decision_making.tex` 3절, `non_communicating_decision_making.tex` 1–4절, `simulation.tex` 1절).
+- 두 차량이 각자 같은 차선으로 동시에 차선 변경하는 경우는 각자 계획에서 막지 못함(제한사항).
+- `pdflatex`가 없어 docs 컴파일은 확인하지 않음.
+
+## 불필요한 테스트 삭제 (2026-12-04)
+
+비통신 설계 구현 전에 사용자 승인(A–D 묶음)을 받아 테스트 함수 10개(parametrize 포함 14개 케이스)를 삭제함. 코드 동작은 바뀌지 않음.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| A. 새 비통신 설계(joint 궤적 이어 따라가기)와 맞지 않는 테스트 삭제. 새 설계를 확인하는 테스트는 구현할 때 새로 작성 | `test_comm_patterns.py:test_cycles_without_communication_select_alone_from_the_measured_peer`, `:test_every_cycle_applies_its_own_selection`, `test_initial_state.py:test_each_vehicle_selects_from_its_own_previous_trajectory` | team(사용자) | 해당 없음 |
+| B. 이미 없앤 키·옵션을 다시 확인하는 테스트 삭제(알 수 없는 키 거부는 `test_config.py`가 확인) | `test_nocomm.py:test_communication_delay_is_not_a_config_key`, `test_comm_patterns.py:test_enabled_is_no_longer_a_config_key`, `test_cli.py:test_removed_demo_options_are_rejected` | team(사용자) | 해당 없음 |
+| C. 중복된 재현성 테스트 삭제(`test_simulation_loop.py`의 것만 남김) | `test_nocomm.py`, `test_comm_patterns.py`: `test_same_configuration_reproduces_the_run` | team(사용자) | 해당 없음 |
+| D. 중복된 출력·그림 테스트 삭제(`test_cli.py:test_simulate_writes_outputs_and_figures`가 남음) | `test_nocomm.py:test_outputs_and_figures_of_a_run_with_one_vehicle_in_fallback`, `test_comm_patterns.py:test_outputs_and_figures_of_a_switching_run` | team(사용자) | 해당 없음 |
+
+검증(실행함): 삭제 전 367개 통과(40.7 s), 삭제 후 353개 통과(34.1 s). 경고 6개(`optimal_inaccurate`)는 이전과 같음.
+남은 공백: Fallback 차량이 있거나 통신이 바뀌는 실행에서 그림(GIF) 생성이 깨지지 않는지는 이제 테스트하지 않음(D).
+
+## 비통신 의사결정 구현: joint record·유효성·이어 따라가기, 장애물 차선 배정 (2026-12-04)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| config 키 `planner.delta_lane = 0.8` 추가. `0 < δ_lane ≤ W_lane/2`가 아니면 거부(가장 가까운 차선이 항상 배정되고 최대 두 차선이라는 docs 문장에서 나온 범위) | `config.py:PlannerConfig/Config.__post_init__`, `configs/v3.toml` | team(사용자 승인) / 범위 검사는 docs에서 도출 | `simulation.tex` 3절, `scenario.tex` 3절 |
+| 장애물 차선 집합 `obstacle_lanes`; `is_ahead`·`planning_mode`에 `delta_lane` 인자 추가(public 함수 시그니처 변경, docs 요구) | `scene.py`, `simulation.py:leading_obstacle/Planners.plan`, `planners/lane_change.py:setup` | docs | `scenario.tex` 3절, `ocp_lane_change.tex` 1절 |
+| `extra_obstacles`도 S와 똑같이 joint record에 저장하고 유효성 검사에 넣음 | `simulation.py:joint_record/joint_validity` | team(사용자, 권장안) | docs에 없음(팀 확장 장애물) |
+| 차량마다 따로 두는 joint record: 통신 cycle에서 마감 안에 쌍이 선택되면 저장, 유효성 실패·각자 계획·Fallback 진입 시 삭제. 통신 cycle에서 마감을 넘겨 이전 쌍을 유지하면 record도 유지(삭제 규칙에 해당하지 않음) | `simulation.py:run_simulation` | docs / 마감 유지 cycle은 docs 규칙 그대로 해석 | `non_communicating_decision_making.tex` 2절 |
+| 유효성 실패 이유를 로그에 남김: `infeasible_pair`, `horizon`, `<차량>.<성분>`(처음 발견한 것) | `simulation.py:joint_validity`, `cycles.json:validity` | AI-provisional(로그만) | `simulation.tex` 2절 Log |
+| cycle 로그에 `decision_mode`, `validity`, `continuation`(m0, k, pair, m0의 FCP/OAP) 추가, summary에 `continuation_cycles` 추가. 그림은 이어 따라간 cycle을 이전 후보·모드가 이어지는 것으로 그림 | `simulation.py`, `viz.py:_continued/_plan_mode/_driven_labels` | AI-provisional(로그·표시만) | `simulation.tex` 2절 Log |
+| 전처리 인덱스 범위를 `0 ≤ k_v ≤ N`으로(이전 `1 ≤ k`; k = 0은 실제로 생기지 않음) | `simulation.py:select_initial_state` | docs | `simulation.tex` 1절 |
+| 새 테스트 `tests/test_continuation.py`(22개). 기존 테스트 중 3개 파일은 함수 호출 인자(`delta_lane`)와 "ahead" 판정 기준만 docs 정의로 바꿈(기대값 변경 없음) | `tests/test_continuation.py`, `test_scene.py`, `test_multi_obstacle.py`, `test_multi_obstacle_loop.py`, `test_config.py` | docs | 해당 없음 |
+
+| switching 장면 테스트 5개(통신 없는 cycle에 계획 실패·마감 초과를 주입)는 장면에 `planner.delta_p_x = planner.delta_v_y = 1e-12`(`NO_CONTINUATION`)를 넣어 record가 무효가 되게 하고 각자 계획을 하게 함. 확인하는 성질과 기대값은 그대로(A안) | `tests/test_comm_patterns.py` | team(사용자, 권장안) | 해당 없음 |
+
+원인(기록): 통신이 없는 cycle 2–3에서 이제 joint 궤적을 이어 따라가므로 계획을 하지 않아, 위 5개 테스트가 주입한 조건이 작동하지 않았음.
+검증(실행함): 전체 377개 통과(경고 6개는 이전과 같음). 기본 장면은 통신이 항상 있어 동작이 바뀌지 않음.

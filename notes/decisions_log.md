@@ -980,3 +980,36 @@ docs 변경(`fcp.tex`, `cooperative_decision_making.tex`, `simulation.tex`, 미�
 | N = 50 전제 테스트 기대값 수정: 기본값 N = 100, T_y 탐색 91개·마지막 10 s, 거부 사례 `k_target=100`·`T_y_min=10.1`, 삭제된 두 키와 `T_sim=12.05`를 거부 사례로, CLI 배열 길이는 `N+1`로 계산, 마감 초과 테스트 `T_sim=10.5`(> Nh), `test_multi_obstacle.py` 주석 | `tests/test_config.py`, `test_lateral_profile.py`, `test_cli.py`, `test_time_budget.py`, `test_multi_obstacle.py` | team(사용자 승인) | 해당 없음 |
 
 검증(실행함): 전체 408개 통과(47.5 s, 경고 17개). 변경 전 코드는 407개 통과, 경고 6개. 경고는 모두 같은 종류(`common.py:70` "Solution may be inaccurate")이고, N = 100에서 QP가 커져 늘어남. 해당 해를 받아들이는지는 기존 `solver.accept_inaccurate` 규칙을 따름.
+
+## 변경 효과 비교용 스위치 `planner.continuation`과 1000개 장면 비교 실행 (2026-12-07)
+
+docs의 주요 변경 세 가지(1. 직전 계획에서 시작 상태 선택, 2. FCP 후보 7개, 3. 비통신 joint 궤적 이어 따라가기)의 효과를 보기 위해, 브랜치를 따로 두지 않고 `main` 코드에서 설정만 바꿔 비교함.
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 비교 방식: 변경별 브랜치 대신 설정 override로 끔(B안) | — | team(사용자) | 해당 없음 |
+| config 키 `planner.continuation`(bool, 기본 `true`) 추가. `false`이면 통신 없는 cycle에 joint record의 유효성 검사·이어 따라가기를 하지 않고 매번 각자 계획(`non_communicating_decision_making.tex` 5절). 통신 있는 cycle과 Fallback 규칙은 그대로. 비교 실행 전용이며 기본값은 docs 동작 | `config.py:PlannerConfig`, `configs/v3.toml`, `simulation.py:run_simulation` | team(사용자 승인) | docs에 없음(비교용 스위치) |
+| 1번 끄기 = `planner.delta_{p_x,v_x,p_y,v_y}=1e-12`(항상 측정값으로 시작). 2번 끄기 = `planner.fcp_j_max=1`(Δv = 3이므로 예전 A/C/D, ΔvA = ΔvD = 3과 같은 후보) | `scripts/ablation.py:VARIANTS` | team(사용자 승인) | 해당 없음 |
+| 비교 조합 4개: 전부 켬(`all_on`), 3 끔(`off3`), 2·3 끔(`off23`), 1·2·3 끔(`off123`). 1번을 끄면 유효성 검사도 같은 δ를 쓰므로 3번도 사실상 꺼짐 | `scripts/ablation.py:VARIANTS` | team(사용자) | 해당 없음 |
+| 장면: scene grid(32,256개)에서 비복원 랜덤 1000개, seed 20261207. 통신 패턴 5개 전부 → 4 × 5 × 1000 = 20,000회 | `scripts/ablation.py:sample/N_SCENES/SEED` | team(사용자: 1000개·패턴 5개) / AI-provisional: seed 값 | 해당 없음 |
+
+검증(실행함): 전체 테스트 411개 통과(새 테스트 3개 포함; 변경 전 408개 통과, 경고 17개는 변경 전과 같음). 새 테스트: `false`일 때 통신 없는 cycle은 모두 각자 계획하고 이어 따라가기 0회, 통신이 항상 있으면 스위치와 무관하게 결과 동일, `continuation=1`은 거부.
+| 실행 스크립트를 `outputs/ablation/`의 일회성 파일(`gen_jobs.py`, `run.sh`, `summarize.py`)에서 `scripts/ablation.py`(하위 명령 `jobs`/`run`/`summarize`)로 옮기고 원래 스크립트는 삭제. 조합별 override를 jobs 파일에 직접 넣어 `run_batch.py`만으로 재현 가능 | `scripts/ablation.py`, `tests/test_ablation.py` | team(사용자 승인: 이동·테스트·삭제) | 해당 없음 |
+| `run`은 한 batch에 stopped/error 실행이 있어도 나머지 batch를 계속 돌리고 마지막에 1을 반환. `summarize`는 metrics.json이 없는 실행(stopped/error)을 알 수 있게 jobs 수와 완료 수를 함께 표시 | `scripts/ablation.py:run/summarize` | AI-provisional(실행 편의, 동작 영향 없음) | 해당 없음 |
+| 집계 지표: 접촉·Fallback(어느 차량이든)·도로 이탈·셋 다 없음(clean) 실행 수, 실행당 이어 따라가기 cycle 평균. 실현 cost 합은 아직 넣지 않음 | `scripts/ablation.py:outcome/summarize` | AI-provisional(평가 기준은 팀 확인 필요) | 해당 없음 |
+
+테스트 `tests/test_ablation.py`(8개): 각 조합이 해당 설정만 바꾸는지, 샘플링 재현성·중복 없음·grid 포함, 모든 jobs 파일의 장면 목록·override, 판정 집계. 새 스크립트의 1000개 장면 샘플이 실행 중인 배치(`outputs/ablation/scenes.json`)와 같음을 확인함.
+
+확인(실행함, 50_50 기본 장면 4 s): `off123`에서도 `cycles.json`의 `initial_state.source`가 `previous`로 기록되는 cycle이 있음(O가 차선 안에서 등속 FCP `j = 0`을 따라갈 때, 측정값이 계획값과 1e-12 이내로 같음). 이때 쓰인 값은 측정값과 1e-12 이내로 같으므로 "항상 측정값으로 시작"과 수치상 같음. 집계에서 `source`를 1번 꺼짐의 판정 기준으로 쓰면 안 됨.
+
+### 조합별 통신 패턴 축소 (2026-12-07)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| `all_on`은 패턴 5개, `off3`는 통신 끊김이 있는 패턴 4개(100_0에서는 `all_on`과 같음), `off23`·`off123`는 100_0만. 효과 비교: 3 = `all_on` 대 `off3`(75_25–0_100), 2 = `all_on` 대 `off23`(100_0), 1 = `off23` 대 `off123`(100_0). 20,000회 → 11,000회. 통신이 끊길 때의 1·2번 효과는 보지 않음 | `scripts/ablation.py:PATTERNS_OF/batches` | team(사용자) | 해당 없음 |
+
+검증(실행함): 전체 테스트 420개 통과(경고 17개 이전과 같음). 장면 2개 × 11 batch = 22회를 scratchpad에서 jobs → run → summarize까지 실행, 오류·중단 없음. 0_100에서는 협력 선택이 한 번도 없어 `all_on`도 이어 따라가기가 0회였음(장면 2개에서 확인).
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| `off3`에서 0_100도 뺌: 통신이 전혀 없으면 joint record가 저장되지 않아 이어 따라가기가 일어나지 않으므로 `all_on`과 같음(`test_without_any_communication_every_cycle_plans_independently`가 확인하는 성질). `off3`는 75_25·50_50·25_75만 → 10 batch, 10,000회 | `scripts/ablation.py:SWITCHING/PATTERNS_OF` | team(사용자) | 해당 없음 |

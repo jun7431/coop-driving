@@ -168,6 +168,7 @@ class PlannerConfig:
     delta_v_x: float
     delta_p_y: float
     delta_v_y: float
+    continuation: bool
     time_budget: float
 
     def __post_init__(self):

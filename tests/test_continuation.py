@@ -133,6 +133,29 @@ def test_without_any_communication_every_cycle_plans_independently():
         assert cycle["validity"] == {} and cycle["continuation"] == {}
 
 
+def test_continuation_switched_off_plans_independently_without_communication():
+    """planner.continuation = false (comparison runs, team 2026-12-07): no record is checked or
+    continued; every cycle without communication plans independently (Sec. 5) and every cycle
+    with communication still plans cooperatively."""
+    result = run([*SWITCHING, "scene.T_sim=1.2", "planner.continuation=false"])
+    assert any(not c["communication"] for c in result.cycles)
+    for cycle in result.cycles:
+        assert cycle["validity"] == {} and cycle["continuation"] == {}
+        expected = "cooperative" if cycle["communication"] else "independent"
+        assert cycle["decision_mode"] == {"E": expected, "O": expected}
+        if not cycle["communication"]:
+            assert "own" in cycle["decision"]
+    assert summary(result)["continuation_cycles"] == 0
+
+
+def test_continuation_switch_does_not_change_runs_with_communication_in_every_cycle():
+    """Without cycles lacking communication the switch has no effect."""
+    on = run(["scene.T_sim=0.5"])
+    off = run(["scene.T_sim=0.5", "planner.continuation=false"])
+    np.testing.assert_array_equal(on.planned, off.planned)
+    assert [c["decision"] for c in on.cycles] == [c["decision"] for c in off.cycles]
+
+
 def test_record_expires_after_the_horizon():
     """0 <= k < N: with N = 5 the record of cycle 0 is continued for k = 1..4 only."""
     # T_y_min <= N h (lateral_profile.tex Sec. 3) is required for the short horizon.

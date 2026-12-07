@@ -1001,3 +1001,15 @@ docs의 주요 변경 세 가지(1. 직전 계획에서 시작 상태 선택, 2.
 테스트 `tests/test_ablation.py`(8개): 각 조합이 해당 설정만 바꾸는지, 샘플링 재현성·중복 없음·grid 포함, 모든 jobs 파일의 장면 목록·override, 판정 집계. 새 스크립트의 1000개 장면 샘플이 실행 중인 배치(`outputs/ablation/scenes.json`)와 같음을 확인함.
 
 확인(실행함, 50_50 기본 장면 4 s): `off123`에서도 `cycles.json`의 `initial_state.source`가 `previous`로 기록되는 cycle이 있음(O가 차선 안에서 등속 FCP `j = 0`을 따라갈 때, 측정값이 계획값과 1e-12 이내로 같음). 이때 쓰인 값은 측정값과 1e-12 이내로 같으므로 "항상 측정값으로 시작"과 수치상 같음. 집계에서 `source`를 1번 꺼짐의 판정 기준으로 쓰면 안 됨.
+
+### 조합별 통신 패턴 축소 (2026-12-07)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| `all_on`은 패턴 5개, `off3`는 통신 끊김이 있는 패턴 4개(100_0에서는 `all_on`과 같음), `off23`·`off123`는 100_0만. 효과 비교: 3 = `all_on` 대 `off3`(75_25–0_100), 2 = `all_on` 대 `off23`(100_0), 1 = `off23` 대 `off123`(100_0). 20,000회 → 11,000회. 통신이 끊길 때의 1·2번 효과는 보지 않음 | `scripts/ablation.py:PATTERNS_OF/batches` | team(사용자) | 해당 없음 |
+
+검증(실행함): 전체 테스트 420개 통과(경고 17개 이전과 같음). 장면 2개 × 11 batch = 22회를 scratchpad에서 jobs → run → summarize까지 실행, 오류·중단 없음. 0_100에서는 협력 선택이 한 번도 없어 `all_on`도 이어 따라가기가 0회였음(장면 2개에서 확인).
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| `off3`에서 0_100도 뺌: 통신이 전혀 없으면 joint record가 저장되지 않아 이어 따라가기가 일어나지 않으므로 `all_on`과 같음(`test_without_any_communication_every_cycle_plans_independently`가 확인하는 성질). `off3`는 75_25·50_50·25_75만 → 10 batch, 10,000회 | `scripts/ablation.py:SWITCHING/PATTERNS_OF` | team(사용자) | 해당 없음 |

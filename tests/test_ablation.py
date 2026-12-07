@@ -63,15 +63,29 @@ def test_sampling_is_reproducible_unique_and_inside_the_grid():
     assert ablation.sample(N_TEST, ablation.SEED + 1) != first
 
 
-def test_every_jobs_file_has_the_same_scenes_and_its_variant_overrides(generated):
+def test_patterns_per_variant():
+    """all_on: every pattern; off3: only patterns switching between cycles with and without
+    communication; off23, off123: only the pattern with communication in every cycle
+    (team 2026-12-07)."""
+    always = [p for p, (_, off) in gen_grid_jobs.PATTERNS.items() if off == 0]
+    switching = [p for p, (on, off) in gen_grid_jobs.PATTERNS.items() if on > 0 and off > 0]
+    assert always == ["100_0"] and switching == ["75_25", "50_50", "25_75"]
+    assert list(ablation.PATTERNS_OF["all_on"]) == list(gen_grid_jobs.PATTERNS)
+    assert list(ablation.PATTERNS_OF["off3"]) == switching
+    assert list(ablation.PATTERNS_OF["off23"]) == list(ablation.PATTERNS_OF["off123"]) == always
+    assert len(ablation.batches()) == 5 + 3 + 1 + 1
+
+
+def test_jobs_files_exist_only_for_the_batches_with_the_same_scenes_and_overrides(generated):
     scenes = json.loads((generated / "scenes.json").read_text())
     names = [s["scene"] for s in scenes]
-    for pattern, (on_time, off_time) in gen_grid_jobs.PATTERNS.items():
-        base = gen_grid_jobs.jobs(scenes, on_time, off_time)
-        for variant, overrides in ablation.VARIANTS.items():
-            jobs = json.loads(ablation.jobs_file(generated, variant, pattern).read_text())
-            assert [j["name"] for j in jobs] == names
-            assert [j["set"] for j in jobs] == [b["set"] + list(overrides) for b in base]
+    expected = {ablation.jobs_file(generated, v, p).name for v, p in ablation.batches()}
+    assert {f.name for f in generated.glob("jobs_*.json")} == expected
+    for variant, pattern in ablation.batches():
+        base = gen_grid_jobs.jobs(scenes, *gen_grid_jobs.PATTERNS[pattern])
+        jobs = json.loads(ablation.jobs_file(generated, variant, pattern).read_text())
+        assert [j["name"] for j in jobs] == names
+        assert [j["set"] for j in jobs] == [b["set"] + list(ablation.VARIANTS[variant]) for b in base]
 
 
 def metrics(contact=None, fallback=None, departure=None, continuation=0):

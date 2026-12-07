@@ -7,7 +7,13 @@ Variants: all_on, off3, off23, off123. Switching off 1 also invalidates every st
 (the validity check uses the same tolerances), so 3 is off whenever 1 is.
 
 Scenes: --n scenes drawn without replacement from the scene grid of scripts/gen_grid_jobs.py with
---seed, each under the five communication patterns of that script.
+--seed. Communication patterns per variant (team 2026-12-07, PATTERNS_OF):
+  all_on  every pattern of scripts/gen_grid_jobs.py
+  off3    the patterns that switch between cycles with and without communication: 3 has no
+          effect with communication in every cycle, nor without any (no joint record is ever
+          stored), where off3 equals all_on. Effect of 3 = all_on vs off3
+  off23, off123  the pattern with communication in every cycle: effect of 2 = all_on vs off23,
+          effect of 1 = off23 vs off123
 
 Subcommands (same --out for all):
   jobs       write scenes.json and jobs_<variant>_<pattern>.json
@@ -40,12 +46,22 @@ OFF3 = ("planner.continuation=false",)
 OFF23 = OFF3 + ("planner.fcp_j_max=1",)
 OFF123 = OFF23 + tuple(f"planner.delta_{q}={OFF_TOL!r}" for q in ("p_x", "v_x", "p_y", "v_y"))
 VARIANTS = {"all_on": (), "off3": OFF3, "off23": OFF23, "off123": OFF123}
+ALL_PATTERNS = tuple(gen_grid_jobs.PATTERNS)
+ALWAYS = tuple(p for p, (_, off_time) in gen_grid_jobs.PATTERNS.items() if off_time == 0)
+SWITCHING = tuple(p for p, (on_time, off_time) in gen_grid_jobs.PATTERNS.items()
+                  if on_time > 0 and off_time > 0)
+PATTERNS_OF = {"all_on": ALL_PATTERNS, "off3": SWITCHING, "off23": ALWAYS, "off123": ALWAYS}
 OUTCOMES = ("contact", "fallback", "departure", "clean")
 
 
 def sample(n: int, seed: int) -> list[dict]:
     grid = gen_grid_jobs.scenes()
     return [grid[i] for i in sorted(random.Random(seed).sample(range(len(grid)), n))]
+
+
+def batches() -> list[tuple[str, str]]:
+    """(variant, pattern) of every batch, by pattern then variant."""
+    return [(v, p) for p in ALL_PATTERNS for v in VARIANTS if p in PATTERNS_OF[v]]
 
 
 def jobs_file(out: Path, variant: str, pattern: str) -> Path:
@@ -56,19 +72,18 @@ def write_jobs(out: Path, n: int, seed: int) -> None:
     out.mkdir(parents=True, exist_ok=True)
     scenes = sample(n, seed)
     (out / "scenes.json").write_text(json.dumps(scenes, indent=1))
-    for pattern, (on_time, off_time) in gen_grid_jobs.PATTERNS.items():
-        base = gen_grid_jobs.jobs(scenes, on_time, off_time)
-        for variant, overrides in VARIANTS.items():
-            jobs = [{"name": j["name"], "set": j["set"] + list(overrides)} for j in base]
-            jobs_file(out, variant, pattern).write_text(json.dumps(jobs, indent=1))
-    print(f"{n} scenes (seed {seed}) x {len(gen_grid_jobs.PATTERNS)} patterns x {len(VARIANTS)} variants -> {out}")
+    for variant, pattern in batches():
+        base = gen_grid_jobs.jobs(scenes, *gen_grid_jobs.PATTERNS[pattern])
+        jobs = [{"name": j["name"], "set": j["set"] + list(VARIANTS[variant])} for j in base]
+        jobs_file(out, variant, pattern).write_text(json.dumps(jobs, indent=1))
+    print(f"{n} scenes (seed {seed}) x {len(batches())} batches = {n * len(batches())} runs -> {out}")
 
 
 def run(out: Path, workers: int) -> int:
     """Every batch runs even if an earlier one had stopped or failed jobs; returns 1 if any had."""
     codes = [run_batch.main([str(jobs_file(out, variant, pattern)),
                              "--out", str(out / variant / pattern), "--workers", str(workers)])
-             for pattern in gen_grid_jobs.PATTERNS for variant in VARIANTS]
+             for variant, pattern in batches()]
     return int(any(codes))
 
 
@@ -82,17 +97,16 @@ def outcome(summary: dict) -> dict[str, bool]:
 
 def summarize(out: Path) -> list[dict]:
     rows = []
-    for pattern in gen_grid_jobs.PATTERNS:
-        for variant in VARIANTS:
-            paths = sorted((out / variant / pattern).glob("*/metrics.json"))
-            if not paths:
-                continue
-            runs = [json.loads(p.read_text())["summary"] for p in paths]
-            outs = [outcome(s) for s in runs]
-            n_jobs = len(json.loads(jobs_file(out, variant, pattern).read_text()))
-            rows.append({"pattern": pattern, "variant": variant, "jobs": n_jobs, "runs": len(runs),
-                         **{key: sum(o[key] for o in outs) for key in OUTCOMES},
-                         "continuation_cycles_mean": sum(s["continuation_cycles"] for s in runs) / len(runs)})
+    for variant, pattern in batches():
+        paths = sorted((out / variant / pattern).glob("*/metrics.json"))
+        if not paths:
+            continue
+        runs = [json.loads(p.read_text())["summary"] for p in paths]
+        outs = [outcome(s) for s in runs]
+        n_jobs = len(json.loads(jobs_file(out, variant, pattern).read_text()))
+        rows.append({"pattern": pattern, "variant": variant, "jobs": n_jobs, "runs": len(runs),
+                     **{key: sum(o[key] for o in outs) for key in OUTCOMES},
+                     "continuation_cycles_mean": sum(s["continuation_cycles"] for s in runs) / len(runs)})
     if not rows:
         raise SystemExit(f"no metrics.json under {out}")
     with open(out / "summary.csv", "w", newline="") as f:

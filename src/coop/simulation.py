@@ -439,6 +439,9 @@ def run_simulation(config: Config, clock=instant) -> SimulationResult:
     - with communication and the partner in Fallback Mode: plan independently (plan_alone);
     - without communication: continue the local joint record if it is valid (joint_validity),
       tracking it with its own t0 = t_m0 and no planning; otherwise plan independently.
+      With planner.continuation = false (comparison runs, team 2026-12-07) the record is never
+      checked or continued: every vehicle plans independently in every cycle without
+      communication.
     Independent planning, failed validity and entry into Fallback clear the local joint record
     but not the individual reference ``timed`` (initial-state selection, step 3). A vehicle in
     Fallback stays in it until the end of the run."""
@@ -481,7 +484,7 @@ def run_simulation(config: Config, clock=instant) -> SimulationResult:
             alone = []
             for name in planning:
                 stored = records[name]
-                if not comm and stored is not None:
+                if not comm and stored is not None and P.continuation:
                     valid, k, reason = joint_validity(stored, m, world, P)
                     validity[name] = {"valid": valid, "k": k, "reason": reason}
                     if valid:

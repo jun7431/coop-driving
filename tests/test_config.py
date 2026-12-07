@@ -20,6 +20,8 @@ def test_defaults_match_docs():
     assert (planner.d_2, selection.m_y, selection.m_x, planner.d_safe) == (2.75, 0.75, 30, 15)
     assert planner.d_x_margin == 30
     assert planner.delta_lane == 0.8
+    # non_communicating_decision_making.tex Sec. 4: continuation is the default behaviour
+    assert planner.continuation is True
     # T_y^max = N h and dT_y = h are derived, not config keys
     assert (planner.T_y_min, planner.T_y_max, planner.delta_T_y) == (1, 10, 0.1)
     # fcp.tex Sec. 1: j = -3..3, delta_v = 3 m/s
@@ -61,6 +63,7 @@ def test_defaults_match_docs():
     "planner.delta_T_y=0.1",        # derived (= h): not a config key
     "planner.T_y_max=10.0",         # derived (= N h): not a config key
     "planner.T_y_min=10.1",         # above N h = 10 s: no settling time to search
+    "planner.continuation=1",       # boolean required
     "scene.T_sim=12.05",            # simulation.tex Sec. 1: T_sim / h must be an integer
 ])
 def test_invalid_values_are_rejected(override):

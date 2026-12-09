@@ -1,0 +1,16 @@
+\section{Week-4 설계에서 틀린 가정}
+\label{sec:assumptions}
+% 분량: 약 0.9쪽. 출처: PPTX 7--13장
+% - 그림: V1 실패 GIF 캡처
+
+\subsection{매 주기 측정 상태에서 계획해도 된다는 가정}
+% 현상: 추종 오차로 계획이 튀어 recursive feasibility가 깨지고 Fallback
+% 수정: 시작 상태 선택, 1.5 x 최대 추종 오차 <= delta <= 0.3 x 안전 여유
+% 효과: 1000개 장면, 통신 100%: 접촉 31 -> 0, Fallback 55 -> 0
+% TODO
+
+\subsection{통신이 끊기면 바로 각자 계획해도 된다는 가정}
+% 현상: feasible한 joint 궤적이 있는데도 Fallback
+% 수정: 유효한 joint 궤적 이어 따라가기 (함께 feasible, horizon 남음, 계획에 가까움)
+% 효과: 1000개 장면 x 3개 패턴 = 3000회: 접촉 30 -> 0, Fallback 58 -> 0
+% TODO

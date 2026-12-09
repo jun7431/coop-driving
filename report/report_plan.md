@@ -95,3 +95,28 @@
 1. 161,280회 전체에서 어느 차량이든 Fallback이 난 실행 수 (O 포함)
 2. 161,280회 전체의 접촉 수
 3. 14장 격자의 구역 배치(O 앞/뒤 × 느림/빠름)와 각 수치의 대응 확인
+
+## LaTeX 스켈레톤
+
+`main.tex`가 각 절 파일을 `\input`으로 불러온다.
+
+```
+report/
+├── main.tex          # 전처리, 제목/저자, \input{sections/secN}
+├── sections/
+│   ├── sec1.tex      # 1. 문제와 시나리오 (1.1 문제 정의, 1.2 시나리오와 선택 이유, 1.3 어려운 점)
+│   ├── sec2.tex      # 2. 시스템 구성 (2.1 의사결정 구조, 2.2 통신 지연 처리와 통신 패턴)
+│   ├── sec3.tex      # 3. 궤적 생성
+│   ├── sec4.tex      # 4. Week-4 설계에서 틀린 가정 (4.1 측정 상태에서 계획, 4.2 통신이 끊기면 바로 각자 계획)
+│   ├── sec5.tex      # 5. 평가 설계와 기준 (5.1 시나리오와 비교 대상, 5.2 사전 기준, 5.3 바꾼 기준과 근거)
+│   ├── sec6.tex      # 6. 정량 결과 (6.1 No V2V와의 비교, 6.2 기준 달성 여부)
+│   ├── sec7.tex      # 7. 정성 사례
+│   └── sec8.tex      # 8. 한계
+├── figures/          # 그림 (\graphicspath로 지정)
+└── .gitignore        # build/ 제외
+```
+
+- 각 절 파일: `\section`, `\label{sec:...}`, `\subsection` 뼈대. 위 "절별 내용"의 분량, 출처 PPTX 장, 쓸 내용은 주석으로 넣었고 본문 자리는 `% TODO`
+- 전처리: A4 10pt, 여백 18 mm, `kotex`, `amsmath`, `graphicx`, `booktabs`/`tabularx`, `caption`/`subcaption`, `enumitem`, `tikz`, `hyperref`
+- 레이블: `sec:problem`, `sec:system`, `sec:planning`, `sec:assumptions`, `sec:evaluation`, `sec:results`, `sec:cases`, `sec:limitations`
+- 컴파일: XeLaTeX (`texlive-xetex`, `texlive-lang-korean` 필요). `report/`에서 `latexmk -xelatex -outdir=build main.tex` → `build/main.pdf`. 한글 은바탕, 영문 Latin Modern

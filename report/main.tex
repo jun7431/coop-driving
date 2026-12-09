@@ -1,0 +1,38 @@
+% Final report. Build with XeLaTeX (e.g. Overleaf compiler: XeLaTeX, or latexmk -xelatex -outdir=build main.tex)
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=18mm]{geometry}
+\usepackage{kotex}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage{caption,subcaption}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\setlist{leftmargin=1.4em,topsep=2pt,itemsep=1pt,parsep=0pt}
+\captionsetup{font=small,labelfont=bf}
+\linespread{1.15}
+
+\title{Cooperative Trajectory Planning for Two Communicating Vehicles with Delay}
+\author{김준휘, 류창연}
+\date{}
+
+\begin{document}
+\maketitle
+
+% Part 1: Design (~2 pages)
+\input{sections/sec1}  % 문제와 scenario
+\input{sections/sec2}  % 시스템 구성
+\input{sections/sec3}  % 궤적 생성
+\input{sections/sec4}  % week-4 설계에서 틀린 가정
+
+% Part 2: Results and analysis (~4 pages)
+\input{sections/sec5}  % 평가 설계와 기준
+\input{sections/sec6}  % 정량 결과
+\input{sections/sec7}  % 정성 사례
+\input{sections/sec8}  % 한계
+
+\end{document}

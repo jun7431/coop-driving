@@ -23,27 +23,19 @@ def test_all_on_is_the_default_configuration():
     assert ablation.VARIANTS["all_on"] == ()
 
 
-@pytest.mark.parametrize("variant, continuation, j_max, deltas_off", [
-    ("off3", False, 3, False),
-    ("off23", False, 1, False),
-    ("off123", False, 1, True),
+@pytest.mark.parametrize("variant, continuation, deltas_off", [
+    ("off2", False, False),
+    ("off12", False, True),
 ])
-def test_each_variant_switches_off_exactly_its_changes(variant, continuation, j_max, deltas_off):
+def test_each_variant_switches_off_exactly_its_changes(variant, continuation, deltas_off):
     default, p = load_config().planner, planner(variant)
     assert p.continuation is continuation
-    assert p.fcp_j_max == j_max
     for name in DELTAS:
         assert getattr(p, name) == (ablation.OFF_TOL if deltas_off else getattr(default, name))
-    switched = {"continuation", "fcp_j_max", *DELTAS}
+    switched = {"continuation", *DELTAS}
     for name in default.__dataclass_fields__:
         if name not in switched:
             assert getattr(p, name) == getattr(default, name), name
-
-
-def test_fcp_with_one_step_reproduces_the_former_a_c_d_targets():
-    """fcp_j_max = 1 with delta_v = 3: targets v0 - 3, v0, v0 + 3 (former delta_v_D = delta_v_A = 3)."""
-    p = planner("off23")
-    assert (p.fcp_j_max, p.delta_v) == (1, 3.0)
 
 
 @pytest.fixture(scope="module")
@@ -64,16 +56,16 @@ def test_sampling_is_reproducible_unique_and_inside_the_grid():
 
 
 def test_patterns_per_variant():
-    """all_on: every pattern; off3: only patterns switching between cycles with and without
-    communication; off23, off123: only the pattern with communication in every cycle
-    (team 2026-12-07)."""
+    """all_on: every pattern; off2: only patterns switching between cycles with and without
+    communication; off12: only the pattern with communication in every cycle
+    (team 2026-12-07/09)."""
     always = [p for p, (_, off) in gen_grid_jobs.PATTERNS.items() if off == 0]
     switching = [p for p, (on, off) in gen_grid_jobs.PATTERNS.items() if on > 0 and off > 0]
     assert always == ["100_0"] and switching == ["75_25", "50_50", "25_75"]
     assert list(ablation.PATTERNS_OF["all_on"]) == list(gen_grid_jobs.PATTERNS)
-    assert list(ablation.PATTERNS_OF["off3"]) == switching
-    assert list(ablation.PATTERNS_OF["off23"]) == list(ablation.PATTERNS_OF["off123"]) == always
-    assert len(ablation.batches()) == 5 + 3 + 1 + 1
+    assert list(ablation.PATTERNS_OF["off2"]) == switching
+    assert list(ablation.PATTERNS_OF["off12"]) == always
+    assert len(ablation.batches()) == 5 + 3 + 1
 
 
 def test_jobs_files_exist_only_for_the_batches_with_the_same_scenes_and_overrides(generated):
@@ -96,7 +88,7 @@ def metrics(contact=None, fallback=None, departure=None, continuation=0):
 
 
 def test_outcomes_are_counted_per_variant_and_pattern(generated):
-    folder = generated / "off3" / "50_50"
+    folder = generated / "off2" / "50_50"
     runs = {"a": metrics(), "b": metrics(contact=2.0, fallback=1.0), "c": metrics(departure=3.0),
             "d": metrics(fallback=0.5, continuation=4)}
     for name, data in runs.items():
@@ -105,7 +97,7 @@ def test_outcomes_are_counted_per_variant_and_pattern(generated):
     rows = ablation.summarize(generated)
     assert len(rows) == 1
     row = rows[0]
-    assert (row["pattern"], row["variant"], row["jobs"], row["runs"]) == ("50_50", "off3", N_TEST, 4)
+    assert (row["pattern"], row["variant"], row["jobs"], row["runs"]) == ("50_50", "off2", N_TEST, 4)
     assert (row["contact"], row["fallback"], row["departure"], row["clean"]) == (1, 2, 1, 1)
     assert row["continuation_cycles_mean"] == 1.0
     assert (generated / "summary.csv").exists()

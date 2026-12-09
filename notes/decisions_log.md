@@ -1013,3 +1013,15 @@ docs의 주요 변경 세 가지(1. 직전 계획에서 시작 상태 선택, 2.
 | 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
 |---|---|---|---|
 | `off3`에서 0_100도 뺌: 통신이 전혀 없으면 joint record가 저장되지 않아 이어 따라가기가 일어나지 않으므로 `all_on`과 같음(`test_without_any_communication_every_cycle_plans_independently`가 확인하는 성질). `off3`는 75_25·50_50·25_75만 → 10 batch, 10,000회 | `scripts/ablation.py:SWITCHING/PATTERNS_OF` | team(사용자) | 해당 없음 |
+
+### FCP 후보 7개(이전 2번) 비교 제외와 번호 재지정 (2026-12-09)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| ablation에서 FCP 후보 7개 변경(`planner.fcp_j_max=1`)을 뺌. 남은 변경 번호를 1 = 직전 계획에서 시작 상태 선택, 2 = 비통신 joint 궤적 이어 따라가기로 다시 붙임 | `scripts/ablation.py` docstring | team(사용자) | 해당 없음 |
+| 비교 조합 3개: `all_on`(패턴 5개), `off2`(continuation 끔, 75_25·50_50·25_75), `off12`(1·2 끔, 100_0). 효과 비교: 2 = `all_on` 대 `off2`, 1 = `all_on` 대 `off12`(100_0, 통신이 항상 있으면 2번은 효과 없음). 9 batch, 9,000회 | `scripts/ablation.py:VARIANTS/PATTERNS_OF` | team(사용자: A안) | 해당 없음 |
+| 테스트 수정: 조합별 override 테스트를 `off2`·`off12`로 바꿈, `test_fcp_with_one_step_reproduces_the_former_a_c_d_targets` 삭제, 패턴 테스트 기대 batch 수 5+3+1 | `tests/test_ablation.py` | team(사용자 승인) | 해당 없음 |
+
+주의: pptx의 1000개 장면 수치 중 1번 효과(`off23` 대 `off123`)는 FCP 후보 3개 조건이라 새 구성과 다름. `off12`(100_0) 1000회를 새로 실행해야 1번 효과를 새 정의로 얻을 수 있음(아직 실행 안 함). `all_on`·`off3`(= 새 `off2`)의 기존 결과는 override가 같으므로 같은 커밋이면 재사용 가능.
+
+검증(실행함): 전체 테스트 418개 통과(변경 전 420개, 삭제 1개·파라미터 케이스 1개 감소, 경고 17개 같음). `jobs` 하위 명령으로 1000개 장면 × 9 batch jobs 파일 생성 확인.

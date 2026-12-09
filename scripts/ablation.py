@@ -1,19 +1,18 @@
-"""Feature-comparison (ablation) batch: the effect of three design changes (team 2026-12-07,
+"""Feature-comparison (ablation) batch: the effect of two design changes (team 2026-12-07,
 notes/decisions_log.md), each switched off by config overrides only:
   1. initial state from the previous plan (planner.delta_* = 1e-12: always the measurement),
-  2. seven FCP candidates (planner.fcp_j_max = 1: j = -1, 0, 1, the former D/C/A),
-  3. continuation of the joint trajectory without communication (planner.continuation = false).
-Variants: all_on, off3, off23, off123. Switching off 1 also invalidates every stored joint record
-(the validity check uses the same tolerances), so 3 is off whenever 1 is.
+  2. continuation of the joint trajectory without communication (planner.continuation = false).
+Variants: all_on, off2, off12. Switching off 1 also invalidates every stored joint record
+(the validity check uses the same tolerances), so 2 is off whenever 1 is.
 
 Scenes: --n scenes drawn without replacement from the scene grid of scripts/gen_grid_jobs.py with
---seed. Communication patterns per variant (team 2026-12-07, PATTERNS_OF):
+--seed. Communication patterns per variant (team 2026-12-07/09, PATTERNS_OF):
   all_on  every pattern of scripts/gen_grid_jobs.py
-  off3    the patterns that switch between cycles with and without communication: 3 has no
+  off2    the patterns that switch between cycles with and without communication: 2 has no
           effect with communication in every cycle, nor without any (no joint record is ever
-          stored), where off3 equals all_on. Effect of 3 = all_on vs off3
-  off23, off123  the pattern with communication in every cycle: effect of 2 = all_on vs off23,
-          effect of 1 = off23 vs off123
+          stored), where off2 equals all_on. Effect of 2 = all_on vs off2
+  off12   the pattern with communication in every cycle, where 2 has no effect:
+          effect of 1 = all_on vs off12
 
 Subcommands (same --out for all):
   jobs       write scenes.json and jobs_<variant>_<pattern>.json
@@ -42,15 +41,14 @@ N_SCENES = 1000
 SEED = 20261207
 WORKERS = 18          # 20-core machine
 OFF_TOL = 1e-12       # initial-state tolerance that rejects every previous-plan value
-OFF3 = ("planner.continuation=false",)
-OFF23 = OFF3 + ("planner.fcp_j_max=1",)
-OFF123 = OFF23 + tuple(f"planner.delta_{q}={OFF_TOL!r}" for q in ("p_x", "v_x", "p_y", "v_y"))
-VARIANTS = {"all_on": (), "off3": OFF3, "off23": OFF23, "off123": OFF123}
+OFF2 = ("planner.continuation=false",)
+OFF12 = OFF2 + tuple(f"planner.delta_{q}={OFF_TOL!r}" for q in ("p_x", "v_x", "p_y", "v_y"))
+VARIANTS = {"all_on": (), "off2": OFF2, "off12": OFF12}
 ALL_PATTERNS = tuple(gen_grid_jobs.PATTERNS)
 ALWAYS = tuple(p for p, (_, off_time) in gen_grid_jobs.PATTERNS.items() if off_time == 0)
 SWITCHING = tuple(p for p, (on_time, off_time) in gen_grid_jobs.PATTERNS.items()
                   if on_time > 0 and off_time > 0)
-PATTERNS_OF = {"all_on": ALL_PATTERNS, "off3": SWITCHING, "off23": ALWAYS, "off123": ALWAYS}
+PATTERNS_OF = {"all_on": ALL_PATTERNS, "off2": SWITCHING, "off12": ALWAYS}
 OUTCOMES = ("contact", "fallback", "departure", "clean")
 
 

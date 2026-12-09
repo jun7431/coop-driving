@@ -1025,3 +1025,32 @@ docs의 주요 변경 세 가지(1. 직전 계획에서 시작 상태 선택, 2.
 주의: pptx의 1000개 장면 수치 중 1번 효과(`off23` 대 `off123`)는 FCP 후보 3개 조건이라 새 구성과 다름. `off12`(100_0) 1000회를 새로 실행해야 1번 효과를 새 정의로 얻을 수 있음(아직 실행 안 함). `all_on`·`off3`(= 새 `off2`)의 기존 결과는 override가 같으므로 같은 커밋이면 재사용 가능.
 
 검증(실행함): 전체 테스트 418개 통과(변경 전 420개, 삭제 1개·파라미터 케이스 1개 감소, 경고 17개 같음). `jobs` 하위 명령으로 1000개 장면 × 9 batch jobs 파일 생성 확인.
+
+### 재현 스크립트 `reproduce.sh` (2026-12-09)
+
+| 결정 | 위치(파일:기호) | 누가 정함(team / AI-provisional) | 문서 반영 여부 |
+|---|---|---|---|
+| 저장소 최상위 `reproduce.sh` 한 줄로 환경 확인(`coop check`) → ablation `jobs`/`run`/`summarize` → 기본 장면 GIF 생성. 환경 설정은 `uv run --locked`에 맡김(uv만 필요) | `reproduce.sh` | team(사용자: A안) | 해당 없음 |
+| `--quick` 모드: ablation 장면 100개(seed는 `SEED` 그대로, 1000개 샘플의 부분집합은 아님). 기본 출력 폴더는 전체 `outputs/reproduce`, quick `outputs/reproduce_quick` | `reproduce.sh:N_QUICK` | team(사용자) | 해당 없음 |
+| 다시 실행하면 이어서 진행: 끝난 ablation job은 건너뜀, `episode.gif`가 있는 GIF 폴더는 유지하고, 없으면 미완성 폴더를 지우고 다시 생성. `run`이 실패 job을 보고해도 `summarize`까지 진행한 뒤 종료 코드로 알림 | `reproduce.sh` | AI-provisional(실행 편의, 동작 영향 없음) | 해당 없음 |
+
+| GIF 장면은 `scripts/report_gifs.json`(`{name, set}` 목록, ablation jobs와 같은 형식)에 고정하고 `scripts/report_gifs.py`가 항목마다 `coop simulate --gif`를 실행. 실행 전에 이름 중복·override 유효성을 모두 검사. 출력은 `<out>/gifs/<name>`. 현재 항목은 기본 장면(`default`) 하나 | `scripts/report_gifs.py`, `scripts/report_gifs.json` | team(사용자: B안) | 해당 없음 |
+
+테스트 `tests/test_report_gifs.py`(12개): 제공 목록 유효, 잘못된 목록 거부, before/after GIF만 남음, 끝난 GIF 건너뛰기·끊긴 작업 폴더 재실행, 실패 시 GIF 없음, 각 항목의 before/after 설정이 ablation jobs(같은 장면·패턴, before = `report_tables.TABLES`의 variant, after = `all_on`)와 같음.
+
+| 보고서 GIF 4개: 개선 1 = s13264(100_0) `off12` 대 `all_on`, 개선 2 = s16872(50_50) `off2` 대 `all_on`. `outputs/reproduce_quick`(100개 장면)에서 `all_on`은 clean이고 끈 쪽만 접촉+Fallback인 장면 중 선택. `set`은 해당 jobs 파일에서 복사. `default` 항목은 뺌 | `scripts/report_gifs.json` | team(사용자) | 해당 없음 |
+
+검증(실행함): 4개 항목을 scratchpad에서 렌더링, 결과가 ablation 실행과 같음(s13264 off12: E–S 접촉 5.19 s, Fallback 1.1 s / all_on: clean; s16872 off2: E–S 접촉 8.45 s, Fallback 3.7 s / all_on: clean).
+
+| GIF 렌더링은 숨김 폴더(`.partial-<name>`)에 쓰고 끝나면 `<name>`으로 이름을 바꿈(`run_batch.py`와 같은 방식). `<name>` 폴더가 있으면 건너뜀. 이전 방식(`episode.gif` 존재로 완료 판단)은 `candidates.gif`를 쓰는 도중 끊긴 폴더를 완료로 잘못 판단했음 | `scripts/report_gifs.py:render` | AI-provisional(실행 편의, 동작 영향 없음) | 해당 없음 |
+| `reproduce.sh`는 `--out`에 이미 있는 `scenes.json`의 장면 수가 이번 모드(100/1000)와 다르면 오류로 멈춤. 100개와 1000개 표본이 한 폴더에 섞이지 않게 함 | `reproduce.sh` | team(사용자 승인) | 해당 없음 |
+
+| `reproduce.sh`는 uv를 설치하지 않음. 시작 시 uv가 없으면 설치 명령을 안내하고 종료 코드 1로 멈춤. README는 기존 내용을 지우고 재현 방법만 다시 씀(사전 조건 uv와 설치 명령, `reproduce.sh` 실행 명령, 옵션 `--quick`·`--out`·`--workers`, 출력 폴더 한 문단) | `reproduce.sh`, `README.md` | team(사용자: A안) | README |
+
+| `reproduce.sh --out`의 상대 경로는 실행한 위치 기준으로 해석(스크립트가 저장소로 이동하기 전에 절대 경로로 바꿈). 기본 출력 폴더는 저장소 안 `outputs/` | `reproduce.sh` | AI-provisional(실행 편의, 동작 영향 없음) | README 해당 없음 |
+
+| GIF 출력 정리: 장면마다 `<out>/gifs/improvement{1,2}_<scene>/`에 `before.gif`·`after.gif`만 남김. 각 GIF는 후보 GIF(`render_candidates_gif`, 원래 `candidates.gif`)를 이름만 바꾼 것. `episode.gif`·PNG·`metrics.json` 등은 만들지 않거나 숨김 작업 폴더와 함께 지움. 목록 형식을 `{name, before, after}`로 바꿈(이전 `{name, set}` 항목 4개 → 장면 2개) | `scripts/report_gifs.py`, `scripts/report_gifs.json` | team(사용자) | 해당 없음 |
+
+| 보고서 표는 LaTeX 대신 PNG 이미지 2개(`improvement1.png`: 100_0 `off12`→`all_on`, `improvement2.png`: 75_25·50_50·25_75 `off2`→`all_on`). 열: 통신 패턴, 실행 수, 접촉 수 before/after, Fallback 수 before/after. after가 줄면 초록, 늘면 빨강. `summary.csv`에서 읽어 `<out>/tables`에 씀, `reproduce.sh`가 summarize 다음에 실행 | `scripts/report_tables.py` | team(사용자: 이미지, before/after, 접촉·Fallback 수); AI-provisional: 열 구성·색 | 해당 없음 |
+
+테스트 `tests/test_report_tables.py`(4개): 표의 (variant, pattern)이 모두 ablation batch에 있는지, 행 값이 summary.csv와 같은지, before/after 실행 수가 다르면 거부, PNG 2개 생성.

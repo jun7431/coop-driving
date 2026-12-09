@@ -1,0 +1,48 @@
+% Final report. Build with XeLaTeX (e.g. Overleaf compiler: XeLaTeX, or latexmk -xelatex -outdir=build main.tex)
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[margin=15mm,top=14mm,bottom=16mm]{geometry}
+\setlength{\columnsep}{6mm}
+\usepackage{kotex}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage{caption,subcaption}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\setlist{leftmargin=1.4em,topsep=2pt,itemsep=1pt,parsep=0pt}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\linespread{1.1}
+\raggedbottom
+\titlespacing*{\section}{0pt}{8pt plus 2pt minus 2pt}{4pt}
+\titlespacing*{\subsection}{0pt}{6pt plus 2pt minus 1pt}{3pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{4pt}\setlength{\belowdisplayskip}{4pt}
+
+\title{Cooperative Trajectory Planning for Two Communicating Vehicles with Delay}
+\author{김준휘, 류창연}
+\date{}
+\makeatletter\renewcommand{\@maketitle}{\begin{center}{\Large\bfseries \@title\par}\vspace{4pt}{\normalsize \@author\par}\end{center}\vspace{2pt}}\makeatother
+
+\begin{document}
+\twocolumn[{\maketitle\input{sections/fig_scene}\vspace{2pt}}]
+
+% Part 1: Design (~2 pages)
+\input{sections/sec1}  % 문제와 scenario
+\input{sections/sec2}  % 시스템 구성
+\input{sections/sec3}  % 궤적 생성
+\input{sections/sec4}  % V1 설계에서 틀린 가정
+
+% Part 2: Results and analysis (~4 pages)
+\input{sections/sec5}  % 평가 설계와 기준
+\input{sections/sec6}  % 정량 결과
+\input{sections/sec7}  % 정성 사례
+\input{sections/sec8}  % 한계
+
+\end{document}

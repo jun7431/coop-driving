@@ -1,0 +1,33 @@
+% Scene figure, placed under the title on page 1 (see main.tex)
+\begin{center}
+\centering
+\begin{tikzpicture}[x=0.95cm,y=0.75cm,font=\small,
+  car/.style={draw=black,thick,rounded corners=1pt,minimum width=0.8cm,minimum height=0.36cm,inner sep=0pt},
+  dim/.style={{Latex[length=1.5mm]}-{Latex[length=1.5mm]},line width=0.45pt},
+  cand/.style={-{Latex[length=1.6mm]},dashed,line width=0.6pt,draw=black!60}]
+\fill[black!4] (0,0) rectangle (16,2.7);
+\draw[line width=1pt] (0,0) -- (16,0);
+\draw[line width=1pt] (0,2.7) -- (16,2.7);
+\draw[dashed,black!50] (0,0.9) -- (16,0.9);
+\draw[dashed,black!50] (0,1.8) -- (16,1.8);
+\node[anchor=east,font=\footnotesize] at (-0.05,2.25) {1차로};
+\node[anchor=east,font=\footnotesize] at (-0.05,1.35) {2차로};
+\node[anchor=east,font=\footnotesize] at (-0.05,0.45) {3차로};
+\node[car,fill=white] (O) at (1.4,2.25) {$O$};
+\node[car,fill=black!15] (E) at (4.6,1.35) {$E$};
+\node[car,fill=black!60,text=white] (S) at (13.2,1.35) {$S$};
+\node[font=\scriptsize,anchor=west] at (13.8,1.35) {정지, 통신 없음};
+\draw[cand] (2.0,2.25) -- (7.0,2.25) node[right,font=\scriptsize,text=black] {차로 유지};
+\draw[cand] (5.2,1.43) .. controls (6.5,1.43) and (7.0,2.17) .. (9.0,2.17) node[right,font=\scriptsize,text=black] {L};
+\draw[cand] (5.2,1.27) .. controls (6.5,1.27) and (7.0,0.53) .. (9.0,0.53) node[right,font=\scriptsize,text=black] {R};
+\draw[cand] (5.2,1.35) -- (11.5,1.35) node[right,font=\scriptsize,text=black] {K};
+\draw[{Latex[length=1.5mm]}-{Latex[length=1.5mm]},dotted,line width=0.8pt] (O.south east) -- node[pos=0.35,below left=-1pt,font=\scriptsize] {V2V} (E.north west);
+\draw[black!40] (O.south) -- (1.4,-0.75);
+\draw[black!40] (E.south) -- (4.6,-0.75);
+\draw[black!40] (S.south) -- (13.2,-0.75);
+\draw[dim] (1.4,-0.55) -- node[below,font=\footnotesize] {$D_O$} (4.6,-0.55);
+\draw[dim] (4.6,-0.55) -- node[below,font=\footnotesize] {$D_{\mathrm{obs}}$} (13.2,-0.55);
+\end{tikzpicture}
+\captionof{figure}{장면 ($t=0$, 축척 무시). $E$는 좌회전을 위해 1차로를, $O$는 자기 차로를 원한다. 점선은 후보 궤적의 예: $E$는 왼쪽 차선 변경(L), 오른쪽 차선 변경(R), 차로 유지(K), $O$는 속도를 바꾸는 차로 유지 후보.}
+\label{fig:scene}
+\end{center}

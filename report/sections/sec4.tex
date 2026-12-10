@@ -21,7 +21,7 @@ $\delta$는 제어기의 peak tracking error $e_{\mathrm{peak}}$와 안전 여�
 상한은 안전성을 위한 것이다. 예측 상태에서 계획을 시작하면 실제 차량은 계획보다 최대 $\delta$만큼 벗어나 있을 수 있고, 이 차이는 충돌 회피 제약에 반영되지 않으므로 그만큼 안전 여유를 잠식한다. $\delta$를 안전 여유의 30\% 이하로 두어 적어도 70\%의 여유가 남게 했다.
 이에 따라 종방향은 $\delta_{p_x}=0.5$\,m, $\delta_{v_x}=0.5$\,m/s (허용 범위 0.03--3), 횡방향은 $\delta_{p_y}=0.2$\,m (0.06--0.225\,m), $\delta_{v_y}=0.2$\,m/s (0.15--0.225\,m/s)로 정했다.
 이렇게 하면 연속된 계획이 서로 이어져 recursive feasibility가 유지된다.
-장면 grid(표~\ref{tab:grid})에서 비복원 무작위 추출한 1000개 장면을 통신 100\%로 실행한 결과, 접촉은 31회에서 0회로, Fallback은 55회에서 0회로 줄었다.
+장면 grid(표~\ref{tab:grid})에서 비복원 무작위 추출한 1000개 장면을 통신 100\%로 실행한 결과, 접촉은 30회에서 0회로, Fallback은 54회에서 0회로 줄었다.
 
 \subsection{통신이 끊기면 바로 각자 계획하면 된다는 가정}
 \label{sec:assumption-delay}
@@ -42,7 +42,7 @@ V1 설계는 통신 지연을 다루지 않았다. 지연을 반영하면서 우
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.6cm}cc@{}}
 \toprule
 틀린 가정 & 평가 조건 & 접촉 & Fallback \\ \midrule
-Recursive feasibility가 유지된다 & 1000개 장면, 통신 100\% & 31 $\to$ 0 & 55 $\to$ 0 \\
+Recursive feasibility가 유지된다 & 1000개 장면, 통신 100\% & 30 $\to$ 0 & 54 $\to$ 0 \\
 통신이 끊기면 바로 각자 계획하면 된다 & 1000개 장면 $\times$ 3개 패턴 = 3000회 & 30 $\to$ 0 & 58 $\to$ 0 \\
 \bottomrule
 \end{tabularx}

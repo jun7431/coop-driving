@@ -96,3 +96,17 @@ def test_shipped_scenes_match_ablation_jobs():
                     and entry["after"] == job + list(ablation.VARIANTS[report_tables.AFTER])):
                 matches.append(pattern)
         assert len(matches) == 1, entry["name"]
+
+
+def test_case_scenes_compare_no_v2v_with_v2v_half_of_the_time():
+    """Each qualitative case renders one scene twice: before = No V2V (pattern 0_100), after =
+    V2V 50 % (50_50); every other override is the same."""
+    import gen_grid_jobs
+
+    cases = report_gifs.load_list(Path(report_gifs.__file__).resolve().parent / "report_case_gifs.json")
+    comm = lambda pattern: [f"communication.on_time={t!r}" for t in gen_grid_jobs.PATTERNS[pattern][:1]] + \
+        [f"communication.off_time={t!r}" for t in gen_grid_jobs.PATTERNS[pattern][1:]]
+    for entry in cases:
+        rest = [s for s in entry["before"] if not s.startswith("communication.")]
+        assert entry["before"] == rest + comm("0_100"), entry["name"]
+        assert entry["after"] == rest + comm("50_50"), entry["name"]

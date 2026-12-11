@@ -4,15 +4,20 @@
 # Requirement: uv (https://docs.astral.sh/uv/). uv creates the environment from uv.lock and
 # downloads Python 3.12 if needed, so no separate setup step is required.
 #
-# Usage: bash reproduce.sh [--quick] [--out DIR] [--workers N]
+# Usage: bash reproduce.sh [--quick] [--saved-grid] [--out DIR] [--workers N]
 #   --quick      ablation on 100 scenes instead of 1000 (same seed, different sample)
+#   --saved-grid draw the scene-grid tables from scripts/grid_runs.csv.gz (the team's run of the
+#                grid) instead of running the 161,280 grid simulations (about 8 h, 177 GB)
 #   --out DIR    output folder, relative to the current folder; default outputs/reproduce
 #                (outputs/reproduce_quick with --quick) in the repository
 #   --workers N  parallel simulation processes; default: scripts/ablation.py WORKERS
 #
 # Every step can be run again on the same --out: finished ablation jobs and GIFs are skipped,
 # so an interrupted run resumes. An --out made with another scene count (quick vs full) is
-# refused, so the two samples never mix. GIF scenes: scripts/report_gifs.json.
+# refused, so the two samples never mix. GIF scenes: scripts/report_gifs.json (improvements) and
+# scripts/report_case_gifs.json (qualitative cases); case figures are frames of the case GIFs
+# (scripts/report_frames.json). The scene grid runs last; its finished jobs
+# are skipped too. --quick does not change the grid.
 set -euo pipefail
 
 start_dir=$PWD   # a relative --out is taken from here, not from the repository
@@ -30,6 +35,7 @@ N_FULL=1000
 N_QUICK=100
 
 quick=0
+saved_grid=0
 out=""
 workers=()
 value() {  # value of option $1, given as $2; fails if it is missing
@@ -41,6 +47,7 @@ value() {  # value of option $1, given as $2; fails if it is missing
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --quick) quick=1; shift ;;
+        --saved-grid) saved_grid=1; shift ;;
         --out) value "$1" "${2:-}"; out="$2"; [[ "$out" == /* ]] || out="$start_dir/$out"; shift 2 ;;
         --workers) value "$1" "${2:-}"; workers=(--workers "$2"); shift 2 ;;
         -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;;
@@ -78,11 +85,35 @@ run python scripts/ablation.py summarize --out "$out/ablation"
 echo "== tables: improvement 1, 2 before/after -> $out/tables"
 run python scripts/report_tables.py --summary "$out/ablation/summary.csv" --out "$out/tables"
 
-echo "== GIFs: scenes of scripts/report_gifs.json -> $out/gifs"
+echo "== GIFs: scenes of scripts/report_gifs.json and report_case_gifs.json -> $out/gifs"
 run python scripts/report_gifs.py --out "$out/gifs"
+run python scripts/report_gifs.py --out "$out/gifs" --list scripts/report_case_gifs.json
 
-echo "== done: $out/ablation/summary.csv, tables in $out/tables, GIFs in $out/gifs"
+echo "== figures: case frames of scripts/report_frames.json -> $out/figures"
+run python scripts/report_frames.py --gifs "$out/gifs" --out "$out/figures"
+
+if [[ $saved_grid -eq 1 ]]; then
+    runs=scripts/grid_runs.csv.gz
+    echo "== scene grid: saved runs $runs (no simulation)"
+else
+    runs="$out/grid/runs.csv.gz"
+    echo "== scene grid: 32,256 scenes x 5 patterns -> $out/grid"
+    run python scripts/grid.py jobs --out "$out/grid"
+    # run returns 1 if any job stopped or failed; collect still writes the finished runs.
+    run python scripts/grid.py run --out "$out/grid" "${workers[@]}" || grid_status=$?
+    run python scripts/grid.py collect --out "$out/grid" "${workers[@]}" || grid_status=$?
+fi
+echo "== tables: scene grid, No V2V vs Ours -> $out/tables"
+run python scripts/grid.py tables --runs "$runs" --out "$out/tables"
+
+echo "== done: $out/ablation/summary.csv, tables in $out/tables, GIFs in $out/gifs, figures in $out/figures"
+status=0
 if [[ ${ablation_status:-0} -ne 0 ]]; then
     echo "warning: some ablation jobs stopped or failed (see jobs vs runs in the table)" >&2
-    exit "$ablation_status"
+    status=$ablation_status
 fi
+if [[ ${grid_status:-0} -ne 0 ]]; then
+    echo "warning: some grid jobs stopped or failed (see runs per pattern in results_pattern.csv)" >&2
+    status=$grid_status
+fi
+exit "$status"

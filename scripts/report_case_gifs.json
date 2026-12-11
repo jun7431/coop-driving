@@ -1,0 +1,8 @@
+[
+ {"name": "case_expected_05",
+  "before": ["scene.v0_E=25.2", "scene.v0_O=26.0", "scene.D_O=-23.0", "scene.D_obs=178.0", "scene.v_obs=6.0", "scene.lane_E=2", "scene.lane_O=1", "scene.lane_S=2", "scene.preferred_lane_E=1", "scene.preferred_lane_O=1", "scene.extra_obstacles=[{lane=3,D=39.0,v=26.6},{lane=3,D=97.0,v=25.8}]", "communication.on_time=0.0", "communication.off_time=4.0"],
+  "after": ["scene.v0_E=25.2", "scene.v0_O=26.0", "scene.D_O=-23.0", "scene.D_obs=178.0", "scene.v_obs=6.0", "scene.lane_E=2", "scene.lane_O=1", "scene.lane_S=2", "scene.preferred_lane_E=1", "scene.preferred_lane_O=1", "scene.extra_obstacles=[{lane=3,D=39.0,v=26.6},{lane=3,D=97.0,v=25.8}]", "communication.on_time=2.0", "communication.off_time=2.0"]},
+ {"name": "case_unexpected_08",
+  "before": ["scene.v0_E=26.7", "scene.v0_O=34.8", "scene.D_O=19.0", "scene.D_obs=240.0", "scene.v_obs=0.0", "scene.lane_E=2", "scene.lane_O=1", "scene.lane_S=2", "scene.preferred_lane_E=1", "scene.preferred_lane_O=1", "scene.extra_obstacles=[{lane=1,D=-96.0,v=31.5},{lane=3,D=29.0,v=22.7},{lane=3,D=-68.0,v=20.0}]", "communication.on_time=0.0", "communication.off_time=4.0"],
+  "after": ["scene.v0_E=26.7", "scene.v0_O=34.8", "scene.D_O=19.0", "scene.D_obs=240.0", "scene.v_obs=0.0", "scene.lane_E=2", "scene.lane_O=1", "scene.lane_S=2", "scene.preferred_lane_E=1", "scene.preferred_lane_O=1", "scene.extra_obstacles=[{lane=1,D=-96.0,v=31.5},{lane=3,D=29.0,v=22.7},{lane=3,D=-68.0,v=20.0}]", "communication.on_time=2.0", "communication.off_time=2.0"]}
+]

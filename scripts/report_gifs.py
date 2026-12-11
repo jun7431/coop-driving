@@ -1,5 +1,7 @@
-"""Write the report's GIFs: for each scene of a list, the candidate GIF before and after an
-improvement (``coop.viz.render_candidates_gif``), as <out>/<name>/before.gif and after.gif.
+"""Write the report's GIFs: for each scene of a list, the candidate GIF of two configs
+(``coop.viz.render_candidates_gif``), as <out>/<name>/before.gif and after.gif: before and after an
+improvement (scripts/report_gifs.json, the default list), or No V2V and V2V 50 % in a qualitative
+case of the report (scripts/report_case_gifs.json).
 
 Scene list (JSON):
   [{"name": "improvement1_s13264", "before": ["scene.v0_E=27.0", ...], "after": [...]}, ...]

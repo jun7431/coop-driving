@@ -1,0 +1,6 @@
+[
+ {"png": "case_expected_off", "gif": "case_expected_05/before.gif", "time": 1.8},
+ {"png": "case_expected_on50", "gif": "case_expected_05/after.gif", "time": 1.2},
+ {"png": "case_unexpected_off", "gif": "case_unexpected_08/before.gif", "time": 1.4},
+ {"png": "case_unexpected_on50", "gif": "case_unexpected_08/after.gif", "time": 4.0}
+]

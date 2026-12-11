@@ -12,6 +12,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 bash reproduce.sh
 ```
 
+Ubuntu 20.04 이상과 WSL2에서 검증했으며, macOS와 Windows에서는 작동하지 않을 수 있습니다.
 개선 1·2의 ablation 표, GIF와 보고서 7절 그림, 장면 grid(32,256개 장면 × 통신 패턴 5개 = 161,280회)의 No V2V 대 Ours 표를 차례로 만듭니다.
 
 예상 시간: ablation과 GIF는 약 70분(20코어, `--workers 18`), `--quick`이면 약 8분입니다. Grid를 모두 사용하는 full simulation은 약 8시간 15분(32코어, worker 24개)이고 디스크를 약 177 GB 쓰므로 미리 공간을 확보해주세요. 첫 실행은 환경 설치 시간이 더 걸립니다.

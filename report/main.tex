@@ -9,6 +9,7 @@
 \usepackage{caption,subcaption}
 \usepackage{enumitem}
 \usepackage{tikz}
+\usepackage{colortbl}  % \cellcolor in the zone table (sec6)
 \usetikzlibrary{arrows.meta,positioning,calc}
 \usepackage{titlesec}
 \usepackage[hidelinks]{hyperref}
@@ -26,12 +27,15 @@
 \setlength{\abovedisplayskip}{4pt}\setlength{\belowdisplayskip}{4pt}
 
 \title{Cooperative Trajectory Planning for Two Communicating Vehicles with Delay}
-\author{김준휘, 류창연}
+\author{김준휘, 류창연$^{*}$}
 \date{}
 \makeatletter\renewcommand{\@maketitle}{\begin{center}{\Large\bfseries \@title\par}\vspace{4pt}{\normalsize \@author\par}\end{center}\vspace{2pt}}\makeatother
 
 \begin{document}
 \twocolumn[{\maketitle\input{sections/fig_scene}\vspace{2pt}}]
+{\renewcommand{\thefootnote}{\fnsymbol{footnote}}%
+ \footnotetext[1]{Code: \url{https://github.com/jun7431/coop-driving}, Submission Commit \texttt{<hash>}.}}
+\date{}
 
 % Part 1: Design (~2 pages)
 \input{sections/sec1}  % 문제와 scenario
